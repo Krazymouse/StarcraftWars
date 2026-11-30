@@ -1,41 +1,13 @@
-FROM ubuntu:latest
-LABEL authors="Javi"
-
-ENTRYPOINT ["top", "-b"]
-
-# Step 1: Set up the Node.js environment
-FROM node:21-alpine AS build
-
-# Set working directory
+FROM node:21-bookworm-slim
 WORKDIR /app
-
-# Copy package.json and lock file
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates python3 make g++ && rm -rf /var/lib/apt/lists/*
 COPY package*.json ./
-
-# Install dependencies
-RUN npm install
-
-# Copy the rest of the application files
+RUN npm ci --include=dev
 COPY . .
-
-# Generate Prisma client
-RUN npx prisma generate
-
-# Build the Next.js app
-RUN npm run build
-
-# Step 2: Run the application
-FROM node:21-alpine AS runner
-
-WORKDIR /app
-
-# Copy the built app from the build step
-COPY --from=build /app/.next/* /app/.next/
-COPY --from=build /app/node_modules /app/node_modules
-COPY --from=build /app/package.json /app/package.json
-
-# Expose the port the app runs on
+ARG NEXT_PUBLIC_APP_URL
+ARG NEXT_PUBLIC_WS_URL
+ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL NEXT_PUBLIC_WS_URL=$NEXT_PUBLIC_WS_URL CI=true
+RUN npm run prisma:generate-once && npm run build
+ENV NODE_ENV=production PORT=3000
 EXPOSE 3000
-
-# Start the application
-CMD ["npm", "run", "start"]
+CMD ["sh", "-c", "npm run prisma:push && node_modules/.bin/tsx prisma/seed-playtest.ts && node dist/server/main-production.mjs"]
