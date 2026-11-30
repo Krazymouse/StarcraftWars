@@ -1,9 +1,9 @@
 "use client";
 
-import { Application } from "pixi.js";
+import { Application, Point } from "pixi.js";
 import { AnimationQueue } from "pixi/animation-queue";
 import { playBattlefieldAnimation } from "pixi/battlefield-animation";
-import { renderedTileSize } from "pixi/board-geometry";
+import { baseTileSize, mapBorder, renderedTileSize } from "pixi/board-geometry";
 import { handleClick, handleHover } from "pixi/handleClick";
 import { createTilesContainer } from "pixi/interactiveTileFunctions";
 import type { LoadedSpriteSheet } from "pixi/load-spritesheet";
@@ -12,7 +12,8 @@ import type { PathNode } from "pixi/show-pathing";
 import { trpcActions } from "pixi/trpcActions";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { MainAction } from "shared/schemas/action";
-import type { Position } from "shared/schemas/position";
+import { getAttackableTiles } from "shared/match-logic/pathing";
+import { isSamePosition, type Position } from "shared/schemas/position";
 import type { BattlefieldAnimation } from "shared/types/battlefield";
 import { canChooseDeploymentCenter, getPowerCross } from "shared/starcraft/powers";
 import type { MatchWrapper } from "shared/wrappers/match";
@@ -45,6 +46,9 @@ export function usePixi(
   const renderedMatch = useRef(match);
   const inFlight = useRef(false);
   const [animating, setAnimating] = useState(false);
+  const [inspectedId, setInspectedId] = useState<string | null>(null);
+  const inspectionId = useRef<string | null>(null);
+  const [hoveredTile, setHoveredTile] = useState<Position | null>(null);
   const selected = useRef<UnitWrapper | null>(null);
   const moveTiles = useRef<Map<Position, PathNode> | null>(null);
   const rangeMode = useRef<"attack" | "movement" | "vision">("movement");
@@ -100,42 +104,80 @@ export function usePixi(
     path.current = null;
   }, []);
 
-  const reconcile = useCallback((latest: MatchWrapper) => {
+  const inspect = useCallback((snapshot: MatchWrapper, unitId: string | null) => {
     const scene = sceneRef.current;
-    const viewer = latest.getPlayerById(current.current.player.data.id);
+    const unit =
+      unitId === null
+        ? undefined
+        : snapshot.units.find((candidate) => candidate.getRenderId() === unitId);
+    const viewer = snapshot.getPlayerById(current.current.player.data.id);
+    const visible =
+      unit !== undefined && viewer?.team.canSeeUnitAtPosition(unit.data.position) === true;
+    inspectionId.current = visible ? unitId : null;
+    setInspectedId(inspectionId.current);
 
-    if (scene === null || viewer === undefined) {
+    if (scene === null) {
       return;
     }
 
-    renderedMatch.current = latest;
-    scene.map.reconcile(latest);
-    scene.units.reconcile(latest);
-    const activeScans = JSON.stringify(viewer.team.players.map(({ data }) => data.starcraftScan));
+    clearLayer(scene.inspection);
 
-    if (scanKey.current === activeScans) {
-      return;
-    }
-
-    scanKey.current = activeScans;
-    clearLayer(scene.scan);
-    const scanned: Position[] = [];
-
-    for (let y = 0; y < latest.map.height; y++) {
-      for (let x = 0; x < latest.map.width; x++) {
-        if (viewer.team.isWithinStarcraftScan([x, y])) {
-          scanned.push([x, y]);
-        }
-      }
-    }
-
-    if (scanned.length > 0) {
-      const overlay = createTilesContainer(scanned, "#65bdf7", 998);
-      overlay.eventMode = "none";
-      overlay.alpha = 0.6;
-      scene.scan.addChild(overlay);
+    if (visible && unit.getAttackRange() !== undefined) {
+      const tiles = getAttackableTiles(snapshot, unit);
+      const preview = createTilesContainer(tiles, "#ff664d", 998, "inspectionRange");
+      preview.eventMode = "none";
+      scene.inspection.addChild(preview);
     }
   }, []);
+
+  const clearInspection = useCallback(() => {
+    inspect(renderedMatch.current, null);
+  }, [inspect]);
+
+  const reconcile = useCallback(
+    (latest: MatchWrapper) => {
+      const scene = sceneRef.current;
+      const viewer = latest.getPlayerById(current.current.player.data.id);
+
+      if (scene === null || viewer === undefined) {
+        return;
+      }
+
+      renderedMatch.current = latest;
+      scene.map.reconcile(latest);
+      scene.units.reconcile(latest);
+
+      if (inspectionId.current !== null) {
+        inspect(latest, inspectionId.current);
+      }
+
+      const activeScans = JSON.stringify(viewer.team.players.map(({ data }) => data.starcraftScan));
+
+      if (scanKey.current === activeScans) {
+        return;
+      }
+
+      scanKey.current = activeScans;
+      clearLayer(scene.scan);
+      const scanned: Position[] = [];
+
+      for (let y = 0; y < latest.map.height; y++) {
+        for (let x = 0; x < latest.map.width; x++) {
+          if (viewer.team.isWithinStarcraftScan([x, y])) {
+            scanned.push([x, y]);
+          }
+        }
+      }
+
+      if (scanned.length > 0) {
+        const overlay = createTilesContainer(scanned, "#65bdf7", 998);
+        overlay.eventMode = "none";
+        overlay.alpha = 0.6;
+        scene.scan.addChild(overlay);
+      }
+    },
+    [inspect],
+  );
 
   const enqueueFrame = useCallback(
     (prepare: (frame: MatchWrapper) => QueuedFrame | undefined) => {
@@ -280,6 +322,42 @@ export function usePixi(
 
     const scene = setupApp(app, initial.match, initial.spriteSheets, onTileClick, onTileHover);
     sceneRef.current = scene;
+    const pointer = new Point();
+
+    function findTile(event: MouseEvent): Position | null {
+      app.renderer.events.mapPositionToPoint(pointer, event.clientX, event.clientY);
+      const local = scene.camera.toLocal(pointer);
+      const position: Position = [
+        Math.floor((local.x - mapBorder) / baseTileSize),
+        Math.floor((local.y - mapBorder) / baseTileSize),
+      ];
+      return renderedMatch.current.map.isOutOfBounds(position) ? null : position;
+    }
+
+    function onContextMenu(event: MouseEvent) {
+      event.preventDefault();
+      const position = findTile(event);
+      const snapshot = renderedMatch.current;
+      const id = position === null ? null : (snapshot.getUnit(position)?.getRenderId() ?? null);
+      inspect(snapshot, id);
+    }
+
+    function onPointerMove(event: PointerEvent) {
+      const position = findTile(event);
+      setHoveredTile((previous) =>
+        previous !== null && position !== null && isSamePosition(previous, position)
+          ? previous
+          : position,
+      );
+    }
+
+    const clearHover = () => setHoveredTile(null);
+    const preventDrag = (event: DragEvent) => event.preventDefault();
+    app.view.addEventListener("contextmenu", onContextMenu);
+    app.view.addEventListener("pointermove", onPointerMove);
+    app.view.addEventListener("pointerleave", clearHover);
+    app.view.addEventListener("dragstart", preventDrag);
+    app.view.draggable = false;
     scanKey.current = "";
     reconcile(initial.match);
     app.view.dataset.pixiInstance = String(++rendererInstances);
@@ -287,12 +365,16 @@ export function usePixi(
     host.appendChild(app.view);
 
     return () => {
+      app.view.removeEventListener("contextmenu", onContextMenu);
+      app.view.removeEventListener("pointermove", onPointerMove);
+      app.view.removeEventListener("pointerleave", clearHover);
+      app.view.removeEventListener("dragstart", preventDrag);
       queue.clear();
       reset();
       sceneRef.current = null;
       app.destroy(true, { children: true, texture: false, baseTexture: false });
     };
-  }, [matchId, queue, reconcile, reset, sendAction]);
+  }, [inspect, matchId, queue, reconcile, reset, sendAction]);
 
   useLayoutEffect(() => {
     if (!queue.busy) {
@@ -314,6 +396,9 @@ export function usePixi(
     actionError: actionMutation.error?.message,
     dismissActionError: actionMutation.reset,
     resetControls: reset,
+    clearInspection,
+    inspectedId,
+    hoveredTile,
     sendAction,
     enqueueFrame,
     resetPlayback,

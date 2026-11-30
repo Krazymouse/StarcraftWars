@@ -39,11 +39,13 @@ export function starcraftBoardForTeam(match: MatchWrapper, team: TeamWrapper) {
         return data;
       }
 
-      const { movement, range, ammo } = stats;
+      const { movement, range, ammo, energy } = stats;
       const observedStats = {
         movement,
         range: range === null ? null : ([range[0], range[1]] satisfies [number, number]),
         ammo,
+        energy:
+          energy === undefined ? undefined : { max: energy.max, regeneration: energy.regeneration },
       };
       const observed = { ...data, observedStats };
       return observed;

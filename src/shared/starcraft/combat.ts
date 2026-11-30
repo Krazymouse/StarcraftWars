@@ -5,6 +5,16 @@ import { getStarcraftDefenseStars } from "./map-tiles";
 import { getStarcraftPowerAttackBonus, getStarcraftPowerDefenseBonus } from "./powers";
 import { isStarcraftUnitId, unitBaseAttack } from "./unit-registry";
 
+export function getStarcraftWeapon(unit: UnitWrapper) {
+  const stats = unit.getStarcraftStats();
+
+  if (stats?.range == null || (stats.ammo !== null && (unit.getAmmo() ?? 0) <= 0)) {
+    return undefined;
+  }
+
+  return { range: stats.range, mobileAttack: stats.mobileAttack };
+}
+
 function weaponDamage(
   attacker: UnitWrapper,
   defender: UnitWrapper,
@@ -13,20 +23,15 @@ function weaponDamage(
 ): number | null {
   const attackerId = attacker.data.type;
   const defenderId = defender.data.type;
-  const stats = attacker.getStarcraftStats();
+  const weapon = getStarcraftWeapon(attacker);
 
-  if (
-    !isStarcraftUnitId(attackerId) ||
-    !isStarcraftUnitId(defenderId) ||
-    stats === undefined ||
-    (stats.ammo !== null && (attacker.getAmmo() ?? 0) <= 0)
-  ) {
+  if (!isStarcraftUnitId(attackerId) || !isStarcraftUnitId(defenderId) || weapon === undefined) {
     return null;
   }
 
-  const { range, mobileAttack } = stats;
+  const { range, mobileAttack } = weapon;
 
-  if (range === null || distance < range[0] || distance > range[1] || (moved && !mobileAttack)) {
+  if (distance < range[0] || distance > range[1] || (moved && !mobileAttack)) {
     return null;
   }
 
@@ -61,6 +66,10 @@ export function canStarcraftAttack(attacker: UnitWrapper, from: Position, defend
 }
 
 /** HP and damage are internal 0–100 values. Luck is in percentage points. */
+export function getEffectiveStarcraftDefense(defense: number, stars: number, hp: number) {
+  return Math.min(190, defense + stars * Math.ceil(hp / 10));
+}
+
 export function starcraftDamage(
   base: number,
   attackerHP: number,
@@ -70,7 +79,7 @@ export function starcraftDamage(
   luck: number,
   attack = unitBaseAttack,
 ): number {
-  const effectiveDefense = Math.min(190, defense + stars * Math.ceil(defenderHP / 10));
+  const effectiveDefense = getEffectiveStarcraftDefense(defense, stars, defenderHP);
   return Math.max(
     1,
     Math.floor(

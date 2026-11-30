@@ -156,6 +156,12 @@ const starcraftUnitSchema = z
         movement: z.number().int().nonnegative(),
         range: z.tuple([z.number().int(), z.number().int()]).nullable(),
         ammo: z.number().int().nonnegative().nullable(),
+        energy: z
+          .object({
+            max: z.number().int().nonnegative(),
+            regeneration: z.number().int().nonnegative(),
+          })
+          .optional(),
       })
       .optional(),
   });

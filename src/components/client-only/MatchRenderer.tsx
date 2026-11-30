@@ -17,7 +17,9 @@ import { getStarcraftPower } from "shared/starcraft/powers";
 import type { MatchWrapper } from "shared/wrappers/match";
 import type { PlayerInMatchWrapper } from "shared/wrappers/player-in-match";
 import styles from "./BattlefieldFrame.module.css";
+import { BattlefieldHud } from "./BattlefieldHud";
 import { PowerMeter } from "./PowerMeter";
+import { UnitInspection } from "./UnitInspection";
 import { usePixi } from "./use-pixi";
 
 type Props = {
@@ -86,6 +88,9 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepa
     enqueueFrame,
     resetPlayback,
     resetControls,
+    clearInspection,
+    inspectedId,
+    hoveredTile,
     animating,
     busy,
   } = usePixi(
@@ -118,11 +123,12 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepa
       clearStrikeTarget();
       setSettingsOpen(false);
       resetControls();
+      clearInspection();
     }
 
     window.addEventListener("keydown", dismiss);
     return () => window.removeEventListener("keydown", dismiss);
-  }, [clearStrikeTarget, resetControls]);
+  }, [clearInspection, clearStrikeTarget, resetControls]);
 
   function announceTurn(before: string | undefined, next: MatchWrapper) {
     const after = getTurnKey(next);
@@ -236,6 +242,10 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepa
     "--board-ratio": boardWidth / boardHeight,
     "--faction-color": factionColors[player.data.army],
   } as CSSProperties;
+  const inspectedUnit =
+    inspectedId === null
+      ? undefined
+      : match.units.find((unit) => unit.getRenderId() === inspectedId);
 
   return (
     <div className={styles.layout}>
@@ -252,6 +262,7 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepa
           className={styles.frame}
           aria-label="Battlefield"
           data-reduced-motion={reducedMotion}
+          onContextMenu={(event) => event.preventDefault()}
         >
           <div className={styles.toolbar}>
             {starcraft && (
@@ -276,6 +287,11 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepa
               </span>
             </span>
             <div className={styles.turnControls}>
+              {inspectedUnit !== undefined && (
+                <button className={styles.command} type="button" onClick={clearInspection}>
+                  Clear inspection
+                </button>
+              )}
               <button
                 className={styles.command}
                 type="button"
@@ -361,6 +377,7 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepa
               </div>
             )}
           </div>
+          <BattlefieldHud viewer={player} position={hoveredTile} />
         </section>
         {hasCrystals && (
           <p className={styles.objectives}>
@@ -369,6 +386,9 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepa
           </p>
         )}
       </div>
+      {inspectedUnit !== undefined && (
+        <UnitInspection unit={inspectedUnit} spriteSheets={spriteSheets} />
+      )}
     </div>
   );
 }

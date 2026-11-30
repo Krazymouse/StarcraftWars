@@ -20,11 +20,13 @@ export function setupApp(
   const units = createUnitLayer(spriteSheets);
   const scan = createMapLayer("scan");
   const range = createMapLayer("range");
+  const inspection = createMapLayer("inspection");
   const effects = createMapLayer("effects");
   const interaction = renderInvisInteractiveTiles(match, onTileClick, onTileHover);
   const menus = createMapLayer("menus");
   scan.eventMode = "none";
   range.eventMode = "none";
+  inspection.eventMode = "none";
   effects.eventMode = "none";
   menus.eventMode = "passive";
 
@@ -33,13 +35,25 @@ export function setupApp(
     map.properties,
     scan,
     range,
+    inspection,
     units.container,
     effects,
     interaction,
     menus,
   );
   app.stage.addChild(camera);
-  return { camera, map, units, scan, range, effects, interaction, menus, ticker: app.ticker };
+  return {
+    camera,
+    map,
+    units,
+    scan,
+    range,
+    inspection,
+    effects,
+    interaction,
+    menus,
+    ticker: app.ticker,
+  };
 }
 
 export function clearLayer(layer: Container) {

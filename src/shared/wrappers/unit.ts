@@ -57,9 +57,17 @@ export class UnitWrapper<
       concussed: this.isConcussed(),
       cloaked: this.isStarcraftCloaked(),
     });
-    return "observedStats" in this.data && this.data.observedStats !== undefined
-      ? { ...stats, ...this.data.observedStats }
-      : stats;
+
+    if (!("observedStats" in this.data) || this.data.observedStats === undefined) {
+      return stats;
+    }
+
+    const { energy, ...observed } = this.data.observedStats;
+    return {
+      ...stats,
+      ...observed,
+      energy: stats.energy === undefined ? undefined : { ...stats.energy, ...energy },
+    };
   }
 
   getStarcraftAbility(id: AbilityId) {

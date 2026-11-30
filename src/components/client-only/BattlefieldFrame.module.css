@@ -298,3 +298,106 @@
   font-size: 0.8125rem;
   pointer-events: none;
 }
+
+.hud {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.2rem;
+  min-height: 3.35rem;
+  padding: 0.35rem 0.55rem;
+  border-top: 1px solid #304e67;
+  background: #0b1929;
+  color: #d1dfec;
+  font-size: 0.75rem;
+  line-height: 1.25;
+}
+
+.hudRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.13rem 0.55rem;
+}
+
+.hudRow strong {
+  color: #f6f9ff;
+}
+
+.defenseStars {
+  color: #f2d36c;
+  letter-spacing: 0.05em;
+}
+
+.inspection {
+  flex: 0 0 min(16.5rem, 100%);
+  max-height: calc(100dvh - 7rem);
+  margin-top: 1.45rem;
+  overflow: auto;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #4e6d85;
+  border-radius: 0.4rem;
+  background: #0b1929;
+  color: #f1f6fb;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+.inspectionTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.35rem;
+}
+
+.inspectionTitle h2 {
+  font-size: 1.1rem;
+  font-weight: 750;
+}
+
+.inspectionSprite {
+  display: inline-block;
+  flex: none;
+  image-rendering: pixelated;
+}
+
+.inspection h3 {
+  margin: 0.6rem 0 0.2rem;
+  color: #99c6e5;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.inspection ul {
+  padding-left: 1rem;
+  list-style: disc;
+}
+
+.stats > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.12rem 0;
+  border-bottom: 1px solid #223c52;
+}
+
+.stats dt {
+  color: #bbcfe1;
+}
+
+.stats dd {
+  margin: 0;
+  text-align: right;
+}
+
+@media (max-width: 55rem) {
+  .layout {
+    flex-wrap: wrap;
+  }
+
+  .inspection {
+    flex-basis: min(100%, 25rem);
+    margin-top: 0;
+    max-height: none;
+  }
+}

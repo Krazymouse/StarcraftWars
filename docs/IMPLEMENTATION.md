@@ -113,6 +113,12 @@ Target branch: vertical-slice. Upstream audited revision: 0c5f481c84adfd0b5ef51a
 - Production, research, action and combat overlays fit inside the board. Only primary clicks invoke gameplay actions. Targeted unit abilities show their instructions in the frame and support Escape to cancel.
 - Chromium verified a purchase on Crystal Crossing, the immediate mineral deduction, the purchased row’s hover description and disabled state, and canvas identity throughout the interaction.
 
+### Unit inspection and tile information
+
+- Right-click pins a visible unit’s details and potential firing range. The overlay uses shared pathfinding, effective range, ammunition, stationary-fire rules and supported targets. The selection follows the visible unit ID and clears when the unit disappears from the team’s view. Escape and Clear Inspection dismiss it.
+- The passive side panel shows effective stats, status, weapons, abilities and known research. The compact hover HUD shows unit health, ammunition and energy, along with terrain defense, traversal, ownership, income and capture values. Visible opposing units include observed statistics, and research IDs remain available to their own team.
+- All 52 StarCraft tests passed with PostgreSQL integration enabled. Chromium verified enemy and friendly inspection, upgraded Zealot movement, capture points and capture rate on a Crystal, and dismissal with no gameplay action.
+
 ## Cross-cutting risks and open decisions
 
 - Existing direct/indirect, capture, transport, fuel and stealth checks are hardcoded to AW IDs; audit all callers, not just the damage function.
