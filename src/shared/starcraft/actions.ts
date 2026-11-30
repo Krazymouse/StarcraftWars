@@ -7,8 +7,11 @@ import type {
   AttackEvent,
   MoveEventWithoutSubEvent,
   SubEvent,
+  StarcraftAbilityEvent,
+  Turn,
 } from "shared/types/events";
 import type { MatchWrapper } from "shared/wrappers/match";
+import { prepareStarcraftAbility } from "./active-abilities";
 import { getStarcraftCombatOutcome } from "./combat";
 import { research } from "./research";
 import { canStarcraftCapture, getStarcraftCaptureRemaining } from "./logistics";
@@ -28,6 +31,10 @@ export function prepareStarcraftSubEvent(
 
   if (move.starcraftJoin !== undefined) {
     throw new DispatchableError("Joining uses the unit's action");
+  }
+
+  if (subAction.type === "starcraftAbility") {
+    return prepareStarcraftAbility(attacker, move.path, subAction);
   }
 
   if (subAction.type === "ability" && canStarcraftCapture(attacker, destination)) {
@@ -75,7 +82,9 @@ export function prepareStarcraftSubEvent(
           attacker.player.data.research?.includes("R007") === true
             ? { concuss: true }
             : {}),
-          ...(eliminatedSlot === attacker.data.playerSlot ? { energyRecoveryOnHandoff: true } : {}),
+          ...(eliminatedSlot === attacker.data.playerSlot
+            ? { energyRecoveryOnHandoff: true, cloakUpkeepOnHandoff: true }
+            : {}),
         },
       };
     }
@@ -107,12 +116,34 @@ export function applyStarcraftAttack(
   }
 
   if (event.starcraft?.eliminatedSlot !== undefined) {
-    eliminateStarcraftPlayer(
-      match,
-      event.starcraft.eliminatedSlot,
-      "routed",
-      event.starcraft.energyRecoveryOnHandoff,
-    );
+    eliminateStarcraftPlayer(match, event.starcraft.eliminatedSlot, "routed", {
+      starcraftEnergyRecovery: event.starcraft.energyRecoveryOnHandoff,
+      starcraftCloakUpkeep: event.starcraft.cloakUpkeepOnHandoff,
+    });
+  }
+}
+
+export function applyStarcraftSpecialAbility(
+  match: MatchWrapper,
+  event: StarcraftAbilityEvent,
+  move: MoveEventWithoutSubEvent,
+) {
+  const caster = match.getUnitOrThrow(getFinalPositionSafe(move.path));
+
+  if (event.energy !== undefined) {
+    caster.setStarcraftEnergy(event.energy);
+  }
+
+  if (event.cloaked !== undefined) {
+    caster.setStarcraftCloaked(event.cloaked);
+  }
+
+  for (const { position, hp } of event.affected) {
+    match.getUnitOrThrow(position).setHp(hp);
+  }
+
+  if (event.eliminatedSlot !== undefined) {
+    eliminateStarcraftPlayer(match, event.eliminatedSlot, "routed");
   }
 }
 
@@ -165,7 +196,7 @@ function eliminateStarcraftPlayer(
   match: MatchWrapper,
   slot: number,
   reason: "routed" | "captured",
-  energyRecoveryOnHandoff?: true,
+  handoff?: Pick<Turn, "starcraftEnergyRecovery" | "starcraftCloakUpkeep">,
 ) {
   const player = match.getPlayerBySlot(slot);
 
@@ -194,7 +225,7 @@ function eliminateStarcraftPlayer(
   } else if (player.data.hasCurrentTurn === true) {
     applyPassTurnEvent(match, {
       type: "passTurn",
-      turns: [{ newWeather: null, starcraftEnergyRecovery: energyRecoveryOnHandoff }],
+      turns: [{ newWeather: null, ...handoff }],
     });
   }
 }

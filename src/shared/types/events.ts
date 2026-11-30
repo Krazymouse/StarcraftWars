@@ -11,6 +11,7 @@ import type {
   PassTurnAction,
   RepairAction,
   ResearchAction,
+  StarcraftAbilityAction,
   UnloadNoWaitAction,
   UnloadWaitAction,
   WaitAction,
@@ -57,6 +58,7 @@ export type AttackEvent = {
     eliminatedSlot?: PlayerSlot;
     concuss?: true;
     energyRecoveryOnHandoff?: true;
+    cloakUpkeepOnHandoff?: true;
   };
   /**
    * The new attacker HP after the attack.
@@ -96,6 +98,7 @@ type WithElimination<Reason extends string> = {
 export type Turn = WithElimination<"all-units-crashed"> & {
   newWeather: Weather | null;
   starcraftEnergyRecovery?: true;
+  starcraftCloakUpkeep?: true;
 };
 
 export type PassTurnEvent = PassTurnAction & { turns: Turn[] };
@@ -103,6 +106,14 @@ export type PassTurnEvent = PassTurnAction & { turns: Turn[] };
 export type AbilityEvent = AbilityAction & {
   starcraftCapture?: { remaining: number; eliminatedSlot?: PlayerSlot };
 } & WithElimination<"hq-or-labs-captured" | "property-goal-reached">;
+
+/** Authoritative post-move ability results. Damage tracks actual HP lost for the power meter. */
+export type StarcraftAbilityEvent = StarcraftAbilityAction & {
+  energy?: number;
+  cloaked?: boolean;
+  affected: { position: Position; hp: number; damage?: number }[];
+  eliminatedSlot?: PlayerSlot;
+};
 
 export type DeleteEvent = DeleteAction & WithElimination<`all-units-destroyed`>;
 
@@ -134,6 +145,7 @@ export type MainEventWithSubEvents = MainEventsWithoutMoveEvent | MoveEventWithS
 export type MainEventsWithoutSubEvents = MainEventsWithoutMoveEvent | MoveEventWithoutSubEvent;
 
 export type SubEvent =
+  | StarcraftAbilityEvent
   | AbilityEvent
   | WaitEvent
   | RepairEvent

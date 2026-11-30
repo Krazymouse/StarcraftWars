@@ -228,6 +228,8 @@ export const handleClick = async (
     interactiveContainer.getChildByName("buildMenu")?.destroy();
     interactiveContainer.getChildByName("subActionMenu")?.destroy();
     interactiveContainer.getChildByName("preAttackBox")?.destroy(); //TODO ??
+    interactiveContainer.getChildByName("starcraftAbilityTargets")?.destroy({ children: true });
+    mapContainer.getChildByName("strafePreview")?.destroy({ children: true });
     mapContainer.getChildByName("highlightedTiles")?.destroy();
     mapContainer.getChildByName("pathArrows")?.destroy();
 

@@ -128,10 +128,11 @@ const subEventToEmittables = (
         requireLastMovePosition: true,
       }));
     }
+    case "starcraftAbility":
     case "wait": {
       return teamsWithSpectator.map((team) => ({
         teamIndex: team.index,
-        subEvent,
+        subEvent: { type: "wait" },
         requireLastMovePosition: false,
       }));
     }

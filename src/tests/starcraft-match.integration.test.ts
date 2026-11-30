@@ -310,20 +310,43 @@ void test(
           [4, 2],
           [5, 2],
         ]);
+        await auth.action.send({
+          ...raynorInput,
+          type: "build",
+          unitType: "battlecruiser",
+          position: [2, 0],
+        });
         await passRound();
         assert.ok(
           (await auth.match.full(raynorInput)).units.some((unit) => unit.type === "observer"),
         );
+        const cruiserPath: Position[] = [
+          [2, 0],
+          [3, 0],
+          [4, 0],
+          [4, 1],
+        ];
+        const yamato = (path: Position[]) =>
+          auth.action.send({
+            ...raynorInput,
+            type: "move",
+            path,
+            subAction: { type: "starcraftAbility", abilityId: "yamatoCannon", target: [6, 2] },
+          });
+        await assert.rejects(yamato(cruiserPath), /ability is unavailable/);
+        await move(cruiserPath);
         await attack([5, 2]);
         await passRound();
-        await attack([5, 2]);
+        await assert.rejects(yamato([[4, 1]]), /ability is unavailable/);
+        await passRound();
+        await yamato([[4, 1]]);
 
         const finished = await auth.match.full(raynorInput);
         assert.equal(finished.status, "finished");
         assert.equal(finished.players[1].status, "routed");
         assert.deepEqual(
           finished.units.map((unit) => unit.type),
-          ["marine"],
+          ["marine", "battlecruiser"],
         );
         assert.equal(
           (await prisma.match.findUniqueOrThrow({ where: { id: matchId } })).status,
@@ -339,6 +362,7 @@ void test(
         assert.equal(finishedReplay.get(matchId)?.status, "finished");
         assert.deepEqual(finishedReplay.get(matchId)?.getPlayerBySlot(0)?.data.research, ["R008"]);
         assert.equal(finishedReplay.get(matchId)?.getPlayerBySlot(1)?.data.status, "routed");
+        assert.equal(finishedReplay.get(matchId)?.getUnit([4, 1])?.getEnergy(), 5);
       } finally {
         raynorEvents.unsubscribe();
         artanisEvents.unsubscribe();

@@ -1,7 +1,11 @@
 import { DispatchableError } from "shared/DispatchedError";
 import { getFinalPositionSafe } from "shared/schemas/position";
 import { applyResearchPurchase } from "shared/starcraft/research-purchase";
-import { applyStarcraftAttack, applyStarcraftCapture } from "shared/starcraft/actions";
+import {
+  applyStarcraftAttack,
+  applyStarcraftCapture,
+  applyStarcraftSpecialAbility,
+} from "shared/starcraft/actions";
 import type { MatchWrapper } from "shared/wrappers/match";
 import type { MainEventsWithoutSubEvents, MoveEventWithSubEvent } from "../../types/events";
 import { applyAbilityEvent } from "./handlers/ability";
@@ -69,6 +73,8 @@ export const applySubEventToMatch = (match: MatchWrapper, move: MoveEventWithSub
       applyStarcraftAttack(match, subEvent, move);
     } else if (subEvent.type === "ability") {
       applyStarcraftCapture(match, subEvent, move);
+    } else if (subEvent.type === "starcraftAbility") {
+      applyStarcraftSpecialAbility(match, subEvent, move);
     }
 
     return;

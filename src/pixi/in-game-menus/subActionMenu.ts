@@ -10,6 +10,8 @@ import {
   isSamePosition,
   type Position,
 } from "shared/schemas/position";
+import { getActiveAbilityLabel, isTargetedAbility } from "shared/starcraft/abilities";
+import { getStarcraftAbilityOptions } from "shared/starcraft/active-abilities";
 import type { UnitWrapper } from "shared/wrappers/unit";
 import { baseTileSize } from "../../components/client-only/MatchRenderer";
 import type { MainAction } from "../../shared/schemas/action";
@@ -17,11 +19,16 @@ import type { MatchWrapper } from "../../shared/wrappers/match";
 import type { PlayerInMatchWrapper } from "../../shared/wrappers/player-in-match";
 import type { LoadedSpriteSheet } from "../load-spritesheet";
 import { renderAttackTiles } from "../renderAttackTiles";
+import { renderStarcraftAbilityTargets, renderStrafePreview } from "../starcraft-ability-targets";
 import { tileConstructor } from "../sprite-constructor";
 import { createInGameMenu } from "./menuTemplate";
 import { createUnloadMenu } from "./unloadSubactionMenu";
 
-export const createSubActionMenuElement = (subActionName: string, numberInList: number) => {
+export const createSubActionMenuElement = (
+  subActionName: string,
+  numberInList: number,
+  widthInTiles = 3,
+) => {
   const unitSize = baseTileSize / 2;
   const yValue = numberInList * unitSize * 2;
 
@@ -33,7 +40,7 @@ export const createSubActionMenuElement = (subActionName: string, numberInList: 
   actionBG.x = 0;
   actionBG.y = yValue;
   //TODO: Standardize these sizes
-  actionBG.width = baseTileSize * 2.8;
+  actionBG.width = baseTileSize * (widthInTiles - 0.2);
   actionBG.height = unitSize * 1.35;
   actionBG.eventMode = "static";
   actionBG.tint = "#ffffff";
@@ -84,15 +91,28 @@ export default function subActionMenu(
 
   const menuOptions = getAvailableSubActions(match, player, unit, newPosition, hasMoved);
 
-  const unitSize = baseTileSize / 2;
-
-  let iter = 0;
-
+  const path = [...(pathRef.current ?? [unit.data.position])];
+  const abilityOptions =
+    match.isStarcraft() && menuOptions.has(AvailableSubActions.Wait)
+      ? getStarcraftAbilityOptions(unit, path)
+      : [];
+  const energy = match.isStarcraft() ? unit.getEnergy() : null;
+  const width = energy !== null || abilityOptions.length > 0 ? 8 : 3;
   const menuElements: Container[] = [];
 
+  if (energy !== null) {
+    const max = unit.getStarcraftStats()?.energy?.max ?? energy;
+    const energyRow = createSubActionMenuElement(`ENERGY ${energy}/${max}`, 0, width);
+    energyRow.eventMode = "none";
+    menuElements.push(energyRow);
+  }
+
   for (const [name, subAction] of menuOptions) {
-    //child container to hold all the text and sprite into one place
-    const menuElement = createSubActionMenuElement(AvailableSubActions[name].toUpperCase(), iter);
+    const menuElement = createSubActionMenuElement(
+      AvailableSubActions[name].toUpperCase(),
+      menuElements.length,
+      width,
+    );
 
     menuElement.on("pointerdown", () => {
       switch (name) {
@@ -249,11 +269,53 @@ export default function subActionMenu(
       menuElement.parent.destroy();
     });
 
-    iter++;
     menuElements.push(menuElement);
   }
 
-  const menuContainer = createInGameMenu(match, newPosition, iter * unitSize * 2, 3, menuElements);
+  for (const { id, cost } of abilityOptions) {
+    const label = `${getActiveAbilityLabel(id).toUpperCase()}${cost > 0 ? ` ${cost}` : ""}`;
+    const row = createSubActionMenuElement(label, menuElements.length, width);
+
+    const clearSelection = () => {
+      currentUnitClickedRef.current = null;
+    };
+
+    if (id === "strafe") {
+      row.on("pointerenter", () => mapContainer.addChild(renderStrafePreview(unit, path)));
+      row.on("pointerleave", () =>
+        mapContainer.getChildByName("strafePreview")?.destroy({ children: true }),
+      );
+    }
+
+    row.on("pointerdown", () => {
+      mapContainer.getChildByName("strafePreview")?.destroy({ children: true });
+      interactiveContainer.getChildByName("preAttackBox")?.destroy();
+
+      if (isTargetedAbility(id)) {
+        interactiveContainer.addChild(
+          renderStarcraftAbilityTargets(unit, path, id, sendAction, clearSelection),
+        );
+      } else {
+        void sendAction({
+          type: "move",
+          path,
+          subAction: { type: "starcraftAbility", abilityId: id },
+        });
+        clearSelection();
+      }
+
+      row.parent.destroy({ children: true });
+    });
+    menuElements.push(row);
+  }
+
+  const menuContainer = createInGameMenu(
+    match,
+    newPosition,
+    menuElements.length * baseTileSize,
+    width,
+    menuElements,
+  );
   menuContainer.name = "subActionMenu";
   return menuContainer;
 }

@@ -3,6 +3,7 @@ import { getRandomWeather } from "shared/match-logic/weather";
 import type { PassTurnAction } from "shared/schemas/action";
 import type { PassTurnEvent, Turn } from "shared/types/events";
 import type { PlayerInMatchWrapper } from "shared/wrappers/player-in-match";
+import { recoverStarcraftEnergy } from "shared/starcraft/active-abilities";
 import { repairStarcraftUnit } from "shared/starcraft/logistics";
 import type { UnitWrapper } from "shared/wrappers/unit";
 import type { ApplyEvent, MainActionToEvent } from "../handler-types";
@@ -40,7 +41,10 @@ export const passTurnActionToEvent: MainActionToEvent<PassTurnAction> = (match, 
       throw new DispatchableError("No other player can take a turn");
     }
 
-    return { type: "passTurn", turns: [{ newWeather: null, starcraftEnergyRecovery: true }] };
+    return {
+      type: "passTurn",
+      turns: [{ newWeather: null, starcraftEnergyRecovery: true, starcraftCloakUpkeep: true }],
+    };
   }
 
   const turns: Turn[] = [];
@@ -146,7 +150,9 @@ export const applyPassTurnEvent: ApplyEvent<PassTurnEvent> = (match, event) => {
       for (const unit of nextTurnPlayer.getUnits()) {
         repairStarcraftUnit(unit);
 
-        if (turn.starcraftEnergyRecovery === true) {
+        if (turn.starcraftCloakUpkeep === true) {
+          recoverStarcraftEnergy(unit);
+        } else if (turn.starcraftEnergyRecovery === true) {
           unit.regenerateStarcraftEnergy();
         }
       }

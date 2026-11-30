@@ -100,6 +100,21 @@ export class UnitWrapper<
     return stats !== "hidden" && "energy" in stats ? (stats.energy ?? null) : null;
   }
 
+  setStarcraftEnergy(value: number) {
+    const { stats } = this.data;
+    const max = this.getStarcraftStats()?.energy?.max;
+
+    if (stats !== "hidden" && "energy" in stats && max !== undefined) {
+      stats.energy = clamp(0, value, max);
+    }
+  }
+
+  setStarcraftCloaked(cloaked: boolean) {
+    if (this.data.type === abilities.cloak.unit) {
+      Object.assign(this.data, { hidden: cloaked });
+    }
+  }
+
   regenerateStarcraftEnergy() {
     const { stats } = this.data;
     const energy = this.getStarcraftStats()?.energy;

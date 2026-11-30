@@ -1,3 +1,4 @@
+import { activeAbilities } from "shared/starcraft/abilities";
 import { researchIds } from "shared/starcraft/research";
 import { z } from "zod";
 import { directionSchema } from "./position";
@@ -31,6 +32,12 @@ const waitActionSchema = z.object({
  */
 const abilityActionSchema = z.object({
   type: z.literal("ability"),
+});
+
+const starcraftAbilityActionSchema = z.object({
+  type: z.literal("starcraftAbility"),
+  abilityId: z.enum(activeAbilities),
+  target: positionSchema.optional(),
 });
 
 const launchMissileActionSchema = z.object({
@@ -87,6 +94,7 @@ const subActionSchema = z.discriminatedUnion("type", [
   waitActionSchema,
   attackActionSchema,
   abilityActionSchema,
+  starcraftAbilityActionSchema,
   unloadWaitActionSchema,
   repairActionSchema,
   launchMissileActionSchema,
@@ -129,3 +137,5 @@ export type COPowerAction = z.infer<typeof coPowerActionSchema>;
 export type PassTurnAction = z.infer<typeof passTurnActionSchema>;
 
 export type ResearchAction = z.infer<typeof researchActionSchema>;
+
+export type StarcraftAbilityAction = z.infer<typeof starcraftAbilityActionSchema>;

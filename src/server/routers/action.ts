@@ -65,7 +65,9 @@ async function persistStarcraftAction(match: MatchWrapper, event: MainEventWithS
       ? subEvent.starcraft?.eliminatedSlot
       : subEvent?.type === "ability"
         ? subEvent.starcraftCapture?.eliminatedSlot
-        : undefined;
+        : subEvent?.type === "starcraftAbility"
+          ? subEvent.eliminatedSlot
+          : undefined;
   const endsMatch =
     eliminatedSlot !== undefined && isStarcraftFinalElimination(match, eliminatedSlot);
   const visibleBefore = match.teams.map((team) =>

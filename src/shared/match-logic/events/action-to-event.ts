@@ -26,11 +26,22 @@ export const validateMainActionAndToEvent = (
   action: MainAction,
 ): MainEventsWithoutSubEvents => {
   if (
+    !match.isStarcraft() &&
+    action.type === "move" &&
+    action.subAction.type === "starcraftAbility"
+  ) {
+    throw new DispatchableError("This action requires StarCraft rules");
+  }
+
+  if (
     match.isStarcraft() &&
     action.type !== "build" &&
     action.type !== "research" &&
     action.type !== "passTurn" &&
-    !(action.type === "move" && ["wait", "attack", "ability"].includes(action.subAction.type))
+    !(
+      action.type === "move" &&
+      ["wait", "attack", "ability", "starcraftAbility"].includes(action.subAction.type)
+    )
   ) {
     throw new DispatchableError("This action is unavailable for StarCraft");
   }
@@ -82,6 +93,8 @@ export const validateSubActionAndToEvent = (
       return launchMissileActionToEvent(match, subAction, unitPosition);
     case "wait":
       return { type: "wait" };
+    case "starcraftAbility":
+      throw new DispatchableError("StarCraft abilities require pre-move validation");
   }
 };
 

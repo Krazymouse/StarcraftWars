@@ -45,6 +45,10 @@ export function renderUnitSprite(
   unitSprite.y = spritePosition.y;
   unitSprite.animationSpeed = 0.07;
 
+  if (unit.match.isStarcraft() && unit.isStarcraftCloaked()) {
+    unitSprite.alpha = 0.55;
+  }
+
   if (!unit.data.isReady) {
     unitSprite.tint = "#bbbbbb";
   }

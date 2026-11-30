@@ -13,7 +13,8 @@ Target branch: vertical-slice. Upstream audited revision: 0c5f481c84adfd0b5ef51a
 - [x] M2 StarCraft match setup, state, and production.
 - [x] M3 conventional combat, logistics, capture, and basic victory.
 - [x] M4 player research and effective unit stats.
-- [ ] M5–M7 active abilities, powers, crystals, and full playtesting.
+- [x] M5 energy and special abilities.
+- [ ] M6–M7 powers, crystals, and full playtesting.
 
 ## M0 — Establish baseline
 
@@ -62,8 +63,11 @@ Target branch: vertical-slice. Upstream audited revision: 0c5f481c84adfd0b5ef51a
 
 ## M5 — Energy and special abilities
 
-Use shared ability definitions and validated actions/events. Medic Heal, High Templar Psionic Storm, Banshee Cloak/Decloak, permanent Observer cloak, Battlecruiser Yamato and Phoenix Strafe. Strafe is a selected action after route/destination selection, not automatic movement damage. Preserve validated route in event; apply damage once per eligible air target; no conventional attack afterward. Never expose hidden enemies in previews. Record unresolved Strafe defaults in GDD section 10.
-Acceptance: exact costs, range, target classes, nonlethal floors, friendly-fire rules, action consumption, movement permissions, regeneration/upkeep, auto decloak, no ability counters. Test energy at 100, insufficient energy, cloak research, cloak adjacency, repeated Strafe adjacency, ground and cloaked immunity, and replay.
+- The canvas action menu shows energy and available abilities after destination selection. Heal and Yamato highlight legal visible targets. Psionic Storm highlights its legal centers and shows the cross footprint on hover. Strafe previews currently visible eligible aircraft along the selected route.
+- The server applies Heal and Nano Projectors, Psionic Storm, Cloak and Decloak, Yamato Cannon, and Strafe using the approved energy, range and damage values. The Observer retains permanent cloak. Each cast consumes the action and stores the validated path, final energy and cloak state where applicable, and HP outcomes. Lethal Yamato can finish the match. Damage outcomes record actual HP lost for M6's charge calculation.
+- Cloak and Decloak can follow movement. Manual Decloak costs zero. Each owner turn checks upkeep before regeneration. A Banshee that can pay stays cloaked and pays 10 energy. One that falls short decloaks and regenerates using its current research. New turn records enable upkeep, preserving earlier replay behavior.
+- **Provisional defaults.** Nonlethal damage floors to one internal HP. Psionic Storm can affect concealed occupants through area targeting. Strafe requires a move and resolves a single fixed hit per eligible aircraft within one orthogonal tile of the recorded route. The endpoints count. All cloaked aircraft are immune, including revealed ones. The engine can hit fog-hidden eligible aircraft. A trapped move cancels the cast. See GDD section 10 for the provisional rules.
+- All 36 StarCraft tests passed with PostgreSQL integration enabled. Tests cover energy, targeting, fog, interrupted moves, and replay through a Yamato victory. Chromium verified the Strafe highlight and executed both Strafe and Yamato through the canvas menus. The saved events matched the selected route and target, expected damage, and remaining energy.
 
 ## M6 — Commander powers and victory
 

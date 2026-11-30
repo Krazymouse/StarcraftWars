@@ -94,3 +94,16 @@ export const abilities = {
 } as const satisfies Record<string, AbilityDefinition>;
 
 export type AbilityId = keyof typeof abilities;
+
+export const targetedAbilities = ["heal", "psionicStorm", "yamatoCannon"] as const;
+export const activeAbilities = [...targetedAbilities, "cloak", "decloak", "strafe"] as const;
+export type TargetedAbilityId = (typeof targetedAbilities)[number];
+export type ActiveAbilityId = (typeof activeAbilities)[number];
+
+export function isTargetedAbility(id: ActiveAbilityId): id is TargetedAbilityId {
+  return targetedAbilities.some((ability) => ability === id);
+}
+
+export function getActiveAbilityLabel(id: ActiveAbilityId) {
+  return id === "decloak" ? "Decloak" : abilities[id].name;
+}
