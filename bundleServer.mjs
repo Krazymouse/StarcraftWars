@@ -20,6 +20,7 @@ build({
     "ws",
     "node_modules",
     "next",
+    "next-auth",
     "@opentelemetry/api",
     "webpack",
     "webpack/*",
