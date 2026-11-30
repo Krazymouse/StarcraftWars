@@ -10,7 +10,7 @@ function tween(
   ticker: Ticker,
   duration: number,
   signal: AbortSignal,
-  draw: (progress: number) => void,
+  draw?: (progress: number) => void,
 ) {
   return new Promise<void>((resolve) => {
     if (signal.aborted) {
@@ -29,14 +29,14 @@ function tween(
     const update = () => {
       elapsed += Math.min(50, ticker.deltaMS);
       const progress = Math.min(1, elapsed / duration);
-      draw(progress);
+      draw?.(progress);
 
       if (progress === 1) {
         finish();
       }
     };
 
-    draw(0);
+    draw?.(0);
     signal.addEventListener("abort", finish, { once: true });
     ticker.add(update);
   });
@@ -73,7 +73,7 @@ export async function playBattlefieldAnimation(
 
       if (index > 0) {
         sprite.visible = false;
-        await tween(scene.ticker, 110, signal, () => {});
+        await tween(scene.ticker, 110, signal);
 
         if (signal.aborted) {
           return;

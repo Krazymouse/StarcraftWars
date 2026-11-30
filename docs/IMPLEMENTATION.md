@@ -124,6 +124,15 @@ Target branch: vertical-slice. Upstream audited revision: 0c5f481c84adfd0b5ef51a
 - The lobby selects the only profile on a signed-in account as soon as it loads. Invalid saved IDs are cleared, and accounts with multiple profiles keep their valid manual selection. Profile data must match the current session, and match mutations still check profile ownership on the server. The joinable list loads from the WebSocket server’s live match index.
 - Chromium registered a new account against the production server, signed in with a stale local profile ID, and joined a hosted lobby immediately. A multi-profile account required a manual selection and retained it on reload.
 
+### Verification and delivery
+
+- TypeScript, scoped ESLint and Prettier, all 52 StarCraft tests with PostgreSQL, the standalone Advance Wars damage scenario, and the Next.js and server production builds passed.
+- Two authenticated Chromium clients created, joined and started Crystal Crossing through the lobby. They played three days with production, research, combat, Yamato Cannon and Crystal captures. An authenticated opponent could not submit actions using the other profile. Browser clients kept their original canvas and received incremental updates during play. Reconnecting reconciled an authoritative snapshot in place, and leaving the match removed the canvas.
+- Production browser fixtures exercised all four commander powers, targeting and cancellation, trap resolution, and inspection closing when a cloaked unit moved out of view. The Advance Wars smoke test verified both turn handoffs and Infantry production.
+- Both clients passed the full frame bounds check at 390×740 and 840×400. The follow-up run also opened research under an occupying Dragoon and checked canvas identity across eight more handoffs.
+- After three days, the two Chromium clients retained one document each. Post-GC JS heap went from 9.6–9.7 MiB to 11.2–11.3 MiB. In the local software renderer, Chromium recorded 12 frames over 850 ms with two clients open and 25 frames over 1,005 ms with one client open. The initial match HTML includes about 368 kB of sprite atlas metadata.
+- Deployment verification used the Railway production entry point with local PostgreSQL and same-origin WebSockets.
+
 ## Cross-cutting risks and open decisions
 
 - Existing direct/indirect, capture, transport, fuel and stealth checks are hardcoded to AW IDs; audit all callers, not just the damage function.

@@ -1,4 +1,5 @@
 .layout {
+  --board-height-limit: max(7rem, 100dvh - 14rem);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -203,7 +204,7 @@
 }
 
 .canvas {
-  width: min(100%, var(--board-width), calc(max(8rem, 100dvh - 14rem) * var(--board-ratio)));
+  width: min(100%, var(--board-width), calc(var(--board-height-limit) * var(--board-ratio)));
 }
 
 .canvas canvas {
@@ -280,7 +281,7 @@
 .match {
   width: min(
     100%,
-    max(25rem, min(var(--board-width), calc(max(8rem, 100dvh - 14rem) * var(--board-ratio))))
+    max(25rem, min(var(--board-width), calc(var(--board-height-limit) * var(--board-ratio))))
   );
 }
 
@@ -399,5 +400,11 @@
     flex-basis: min(100%, 25rem);
     margin-top: 0;
     max-height: none;
+  }
+}
+
+@media (max-height: 31rem) {
+  .layout {
+    --board-height-limit: max(7rem, 100dvh - 17.25rem);
   }
 }
