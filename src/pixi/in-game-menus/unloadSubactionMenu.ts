@@ -165,11 +165,12 @@ export const createUnloadMenu = (
   };
 
   if (unloadPositions1 !== undefined && unloadPositions1.length > 0) {
+    const positions = unloadPositions1;
     menuElements[0].on("pointerdown", () => {
       const unloadTilesContainer = new Container();
       unloadTilesContainer.name = "unloadUnitsBox";
 
-      for (const unloadPos of unloadPositions1) {
+      for (const unloadPos of positions) {
         const unloadTile = tileConstructor(unloadPos, "#43d9e4");
         unloadTile.eventMode = "static";
 
@@ -197,12 +198,13 @@ export const createUnloadMenu = (
   }
 
   if (unloadPositions2 !== undefined && unloadPositions2.length > 0) {
+    const positions = unloadPositions2;
     const meIndex = unloadPositions1 === undefined ? 0 : 1; //if unit1 wasnt unloadable, the index will be 0
     menuElements[meIndex].on("pointerdown", () => {
       const unloadTilesContainer = new Container();
       unloadTilesContainer.name = "unloadUnitsBox";
 
-      for (const unloadPos of unloadPositions2) {
+      for (const unloadPos of positions) {
         const unloadTile = tileConstructor(unloadPos, "#43d9e4");
         unloadTile.eventMode = "static";
 
