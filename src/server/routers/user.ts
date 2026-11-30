@@ -33,6 +33,7 @@ export const userRouter = router({
     async ({ input }) =>
       await prisma.user.findFirst({
         where: { name: input.username },
+        select: { id: true, name: true },
       }),
   ),
   registerUser: publicBaseProcedure.input(signUpSchema).mutation(async ({ input }) => {
@@ -41,6 +42,9 @@ export const userRouter = router({
       where: { email: input.email },
     });
 
+    if (input.password.length < 8 && process.env.NODE_ENV === "production") {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Use at least 8 characters for your password." });
+    }
     if (isUserInDB && isUserInDB > 0) {
       throw new TRPCError({
         code: "CONFLICT",
