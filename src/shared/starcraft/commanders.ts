@@ -1,7 +1,9 @@
+export const legacyPowerChargePerStar = 450;
+
 import { roster, type CommanderId, type StarcraftUnitId } from "./unit-registry";
 
 export const powerMeterRules = {
-  initialChargePerStar: 450,
+  initialChargePerStar: 300,
   costIncreasePerActivationPercent: 20,
   maximumCostPercent: 200,
   dealtDamageChargePercent: 50,

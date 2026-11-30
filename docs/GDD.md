@@ -11,6 +11,13 @@ Advance Wars-style grid tactics using WarsWorld and StarCraft II Co-op commander
 - Independent unit identities in the shared registry; commander-specific production whitelists. Mirror matches and cross-race alliances. Retain supported player counts and compatible match settings. Player colors independent of commander/race.
 - Optional fog of war; normal AW forest concealment. Initial maps production-only (no predeployed units); adapt AW maps and create new ones.
 
+### Battlefield presentation
+
+- Fog obscures tiles outside current team vision. Concealed units stay out of the opposing view and its combat presentation.
+- Left-click selects or confirms. Right-click backs up one menu level. With no pending action, right-click inspects a visible unit or clears inspection on an empty tile.
+- Present damage after movement. Hold each damage ring and the previous unit HP for about one second. Play conventional hits and counters in order, and show area hits together.
+- Power buttons appear only when their respective activation is available. The local turn starts with a banner and keeps a soft faction-colored frame glow.
+
 ### Economy and properties
 
 Starting minerals 0; first-turn income enabled; host may customize starting funds and income. Captured production facilities build the controlling commander's roster. Port production is no longer naval-restricted.
@@ -55,14 +62,14 @@ Conventional damage: AW-style base matchup percentages, attack modifier, display
 
 ### Power meter
 
-Initially 450 charge/star; dealing damage grants 50% of lost mineral value, receiving damage grants 100%. Cost rises additively 20% per activation, capped at 2× (450/540/630/720/810/900 per star). Retain unused charge. No charge while own power active; self-inflicted and CO-power damage grant no charge. Unit ability damage normally charges meter. All powers grant owner +10 attack and +10 defense percentage points for standard AW duration; passive bonuses stack. Both commanders have vanilla day-to-day stats and no penalties. Super costs are total stars, not additional stars.
+Initially 300 charge/star; dealing damage grants 50% of lost mineral value, receiving damage grants 100%. Cost rises additively 20% per activation, capped at 2× (300/360/420/480/540/600 per star). Retain unused charge. No charge while own power active; self-inflicted and CO-power damage grant no charge. Unit ability damage normally charges meter. All powers grant owner +10 attack and +10 defense percentage points for standard AW duration; passive bonuses stack. Both commanders have vanilla day-to-day stats and no penalties. Super costs are total stars, not additional stars.
 
 | Commander | Power | Stars | Initial charge | Effect |
 |---|---|---:|---:|---|
-| Raynor | Stimpack | 4 | 1800 | Owned Marines, Firebats, Marauders lose 2 HP and refresh. Skip units at 2 HP or less. Double capture and refresh of newly built units allowed. |
-| Raynor | Orbital Command | 6 | 2700 | Reveal 3×3 area with highest enemy mineral value until next Raynor turn. Select visible center; spawn up to five free Marines in cross. Skip invalid terrain. Occupancy/readiness provisional below. |
-| Artanis | Orbital Strike | 5 | 2250 | Target cross of five tiles anywhere, including fog. Enemy ground/air take 3 HP, nonlethal; no friendly fire. |
-| Artanis | Shield Overcharge | 8 | 3600 | Additional +30 defense points for own and allied units until next Artanis turn. Own total +40 defense, allies +30. |
+| Raynor | Stimpack | 4 | 1200 | Owned Marines, Firebats, Marauders lose 2 HP and refresh. Skip units at 2 HP or less. Double capture and refresh of newly built units allowed. |
+| Raynor | Orbital Command | 6 | 1800 | Reveal 3×3 area with highest enemy mineral value until next Raynor turn. Select visible center; spawn up to five free Marines in cross. Skip invalid terrain. Occupancy/readiness provisional below. |
+| Artanis | Orbital Strike | 5 | 1500 | Target cross of five tiles anywhere, including fog. Enemy ground/air take 3 HP, nonlethal; no friendly fire. |
+| Artanis | Shield Overcharge | 8 | 2400 | Additional +30 defense points for own and allied units until next Artanis turn. Own total +40 defense, allies +30. |
 
 ## 4. Unit registry — Terran (Raynor)
 

@@ -1,3 +1,4 @@
+import { powerMeterRules, legacyPowerChargePerStar } from "./commanders";
 import { DispatchableError } from "shared/DispatchedError";
 import { applyPassTurnEvent } from "shared/match-logic/events/handlers/passTurn";
 import type { MoveAction } from "shared/schemas/action";
@@ -83,6 +84,7 @@ export function prepareStarcraftSubEvent(
         starcraft: {
           attackLuck,
           chargeMeter: true,
+          chargePerStar: powerMeterRules.initialChargePerStar,
           ...(attackerHP === undefined ? {} : { counterLuck }),
           ...(eliminatedSlot === undefined ? {} : { eliminatedSlot }),
           ...(defenderHP > 0 &&
@@ -110,10 +112,20 @@ export function applyStarcraftAttack(
   const defender = match.getUnitOrThrow(event.defenderPosition);
 
   if (event.starcraft?.chargeMeter) {
-    chargeStarcraftDamage(attacker, defender, defender.getHP() - event.defenderHP);
+    chargeStarcraftDamage(
+      attacker,
+      defender,
+      defender.getHP() - event.defenderHP,
+      event.starcraft.chargePerStar ?? legacyPowerChargePerStar,
+    );
 
     if (event.attackerHP !== undefined) {
-      chargeStarcraftDamage(defender, attacker, attacker.getHP() - event.attackerHP);
+      chargeStarcraftDamage(
+        defender,
+        attacker,
+        attacker.getHP() - event.attackerHP,
+        event.starcraft.chargePerStar ?? legacyPowerChargePerStar,
+      );
     }
   }
 
@@ -158,7 +170,12 @@ export function applyStarcraftSpecialAbility(
     const target = match.getUnitOrThrow(position);
 
     if (event.chargeMeter && damage !== undefined) {
-      chargeStarcraftDamage(caster, target, damage);
+      chargeStarcraftDamage(
+        caster,
+        target,
+        damage,
+        event.chargePerStar ?? legacyPowerChargePerStar,
+      );
     }
 
     target.setHp(hp);

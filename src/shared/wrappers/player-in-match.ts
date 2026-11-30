@@ -105,15 +105,14 @@ export class PlayerInMatchWrapper {
     return null;
   }
 
-  getPowerStarCost() {
+  getPowerStarCost(initialCharge: number = powerMeterRules.initialChargePerStar) {
     if (this.data.coId.version === starcraftRuleset) {
-      const { initialChargePerStar, costIncreasePerActivationPercent, maximumCostPercent } =
-        powerMeterRules;
+      const { costIncreasePerActivationPercent, maximumCostPercent } = powerMeterRules;
       const percent = Math.min(
         100 + this.data.timesPowerUsed * costIncreasePerActivationPercent,
         maximumCostPercent,
       );
-      return (initialChargePerStar * percent) / 100;
+      return (initialCharge * percent) / 100;
     }
 
     const versionProperties = this.getVersionProperties();
@@ -123,9 +122,11 @@ export class PlayerInMatchWrapper {
     );
   }
 
-  getMaxPowerMeter() {
+  getMaxPowerMeter(initialCharge?: number) {
     if (this.data.coId.version === starcraftRuleset) {
-      return commanders[this.data.coId.name].superPower.stars * this.getPowerStarCost();
+      return (
+        commanders[this.data.coId.name].superPower.stars * this.getPowerStarCost(initialCharge)
+      );
     }
 
     const COPowers = getCOProperties(this.data.coId).powers;
@@ -141,13 +142,13 @@ export class PlayerInMatchWrapper {
     return 0;
   }
 
-  gainPowerCharge(value: number) {
+  gainPowerCharge(value: number, initialCharge?: number) {
     if (this.data.COPowerState !== "no-power") {
       return;
     }
 
     const charge = this.match.isStarcraft() ? this.data.powerMeter + value : value;
-    this.data.powerMeter = Math.min(charge, this.getMaxPowerMeter());
+    this.data.powerMeter = Math.min(charge, this.getMaxPowerMeter(initialCharge));
   }
 
   owns(tileOrUnit: Tile | ChangeableTile | UnitWrapper): boolean {

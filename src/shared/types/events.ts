@@ -64,6 +64,7 @@ export type AttackEvent = {
     cloakUpkeepOnHandoff?: true;
     handoff?: Turn;
     chargeMeter?: true;
+    chargePerStar?: number;
   };
   /**
    * The new attacker HP after the attack.
@@ -132,6 +133,7 @@ export type StarcraftAbilityEvent = StarcraftAbilityAction & {
   affected: { position: Position; hp: number; damage?: number }[];
   eliminatedSlot?: PlayerSlot;
   chargeMeter?: true;
+  chargePerStar?: number;
 };
 
 export type DeleteEvent = DeleteAction & WithElimination<`all-units-destroyed`>;

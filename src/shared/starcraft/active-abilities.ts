@@ -1,3 +1,4 @@
+import { powerMeterRules } from "./commanders";
 import { DispatchableError } from "shared/DispatchedError";
 import type { StarcraftAbilityAction } from "shared/schemas/action";
 import {
@@ -157,6 +158,7 @@ export function prepareStarcraftAbility(
   const event: StarcraftAbilityEvent = {
     ...action,
     chargeMeter: true,
+    chargePerStar: powerMeterRules.initialChargePerStar,
     ...(cost === 0 || energy === null ? {} : { energy: energy - cost }),
     affected: [],
   };

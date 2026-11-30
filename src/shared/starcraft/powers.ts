@@ -21,14 +21,25 @@ export function getStarcraftPower(player: PlayerInMatchWrapper, isSuper: boolean
   return { ...power, cost: power.stars * player.getPowerStarCost() };
 }
 
-export function chargeStarcraftDamage(attacker: UnitWrapper, target: UnitWrapper, damage: number) {
+export function chargeStarcraftDamage(
+  attacker: UnitWrapper,
+  target: UnitWrapper,
+  damage: number,
+  chargePerStar: number,
+) {
   if (damage <= 0 || attacker.player.team === target.player.team) {
     return;
   }
 
   const lostValue = (damage * target.getBuildCost()) / unitMaxHP;
-  attacker.player.gainPowerCharge((lostValue * powerMeterRules.dealtDamageChargePercent) / 100);
-  target.player.gainPowerCharge((lostValue * powerMeterRules.receivedDamageChargePercent) / 100);
+  attacker.player.gainPowerCharge(
+    (lostValue * powerMeterRules.dealtDamageChargePercent) / 100,
+    chargePerStar,
+  );
+  target.player.gainPowerCharge(
+    (lostValue * powerMeterRules.receivedDamageChargePercent) / 100,
+    chargePerStar,
+  );
 }
 
 function hasActivePower(player: PlayerInMatchWrapper) {

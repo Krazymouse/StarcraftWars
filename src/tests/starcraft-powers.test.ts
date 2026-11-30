@@ -55,7 +55,7 @@ void test("power activation retains surplus, locks charge during the power, and 
 
   assert.throws(() => prepareStarcraftAction(match, normalPower), /Not enough power charge/);
 
-  for (const starCost of [450, 540, 630, 720, 810, 900, 900]) {
+  for (const starCost of [300, 360, 420, 480, 540, 600, 600]) {
     assert.equal(getStarcraftPower(raynor, false)?.cost, starCost * 4);
     assert.equal(getStarcraftPower(raynor, true)?.cost, starCost * 6);
     raynor.gainPowerCharge(10000);
@@ -78,7 +78,7 @@ void test("Stimpack refreshes capturing and newly built units at a fixed HP cost
   ]);
   const raynor = match.getCurrentTurnPlayer();
   raynor.data.funds = 100;
-  raynor.data.powerMeter = 1800;
+  raynor.data.powerMeter = 1200;
   const marine = add(0, "marine", [1, 1]);
   const wounded = add(0, "marauder", [0, 1], { hp: 20 });
   const medic = add(0, "medic", [0, 2], { hp: 40 });
@@ -139,7 +139,7 @@ void test("Orbital Strike hits enemies in a fog cross without killing, counterfi
   const allied = add(2, "zealot", [9, 5]);
   act(match, passTurn);
   const artanis = match.getCurrentTurnPlayer();
-  artanis.data.powerMeter = 2450;
+  artanis.data.powerMeter = 1700;
   assert.equal(artanis.team.canSeeStarcraftUnit(banshee), false);
   assert.throws(() => prepareStarcraftAction(match, normalPower), /Choose an Orbital Strike/);
   assert.throws(
@@ -168,7 +168,7 @@ void test("Orbital Command scans before deployment, respects cloak and cap, and 
     const forestEnemy = add(1, "archon", [8, 4]);
     match.rules.unitCapPerPlayer = 3;
     const raynor = match.getCurrentTurnPlayer();
-    raynor.data.powerMeter = 2700;
+    raynor.data.powerMeter = 1800;
     return { match, raynor, hidden, forestEnemy };
   };
 
@@ -231,7 +231,7 @@ void test("Shield Overcharge stacks with owner bonuses, respects the defense cap
   const allied = add(2, "zealot", [3, 1]).player;
   allied.data.coId = { ...cruiser.player.data.coId };
   act(match, passTurn);
-  archon.player.data.powerMeter = 3600;
+  archon.player.data.powerMeter = 2400;
   act(match, superPower);
   assert.equal(getStarcraftPowerAttackBonus(archon.player), 10);
   assert.equal(getStarcraftPowerDefenseBonus(archon.player), 40);
@@ -240,7 +240,7 @@ void test("Shield Overcharge stacks with owner bonuses, respects the defense cap
   assert.equal(getStarcraftCombatOutcome(cruiser, [1, 1], archon, 0, 0)?.damage, 7);
 
   act(match, passTurn);
-  allied.data.powerMeter = 1800;
+  allied.data.powerMeter = 1200;
   act(match, normalPower);
   assert.equal(getStarcraftPowerDefenseBonus(allied), 40);
   act(match, passTurn);

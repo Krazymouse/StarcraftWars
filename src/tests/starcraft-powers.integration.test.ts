@@ -99,7 +99,7 @@ void test(
       });
 
       // Save a charged meter in this fixture's initial player state to exercise the power in two turns.
-      matchStore.get(matchId)!.getPlayerBySlot(0)!.data.powerMeter = 2700;
+      matchStore.get(matchId)!.getPlayerBySlot(0)!.data.powerMeter = 1800;
       await auth.match.setReady({ ...raynorInput, readyState: true });
       await auth.match.setReady({ ...artanisInput, readyState: true });
       await sendRaynor({ type: "build", unitType: "marine", position: [1, 1] });
@@ -213,7 +213,7 @@ void test(
             type: "coPower",
             isSuper: true,
             starcraft: {
-              cost: 2700,
+              cost: 1800,
               effect: { type: "scanAndDeploy", center: [7, 1], sideLength: 3 },
             },
           },
