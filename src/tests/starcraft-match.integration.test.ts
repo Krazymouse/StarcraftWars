@@ -8,6 +8,7 @@ import type { Position } from "shared/schemas/position";
 import { starcraftRuleset } from "shared/schemas/game-version";
 import type { MatchRules } from "shared/schemas/match-rules";
 import type { Tile } from "shared/schemas/tile";
+import { applyStarcraftBoardUpdate } from "shared/types/battlefield";
 import type { Emittable } from "shared/types/events";
 
 void test(
@@ -173,7 +174,12 @@ void test(
         assert.ok(marineRenderId);
         assert.equal(raynorState.units[0].isReady, false);
         assert.equal((await auth.match.full(artanisInput)).units.length, 0);
-        assert.deepEqual(ownEvents, [{ matchId, type: "starcraft-state-changed" }]);
+        assert.equal(ownEvents.length, 1);
+        const [buildUpdate] = ownEvents;
+        assert.equal(buildUpdate.type, "starcraft-state-changed");
+        assert.ok(buildUpdate.update);
+        assert.deepEqual(buildUpdate.update.changedUnits, raynorState.units);
+        assert.deepEqual(applyStarcraftBoardUpdate(start, buildUpdate.update), raynorState);
         assert.deepEqual(enemyEvents, []);
         await assert.rejects(
           auth.match.adminUnwaitUnit({ ...raynorInput, position: [0, 0] }),

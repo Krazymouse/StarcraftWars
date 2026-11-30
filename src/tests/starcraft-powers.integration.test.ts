@@ -55,7 +55,10 @@ void test(
       await prisma.user.delete({ where: { id: user.id } });
     });
     const auth = appRouter.createCaller({
-      session: { user: { ...{ id: user.id }, name }, expires: new Date(Date.now() + 60000).toISOString() },
+      session: {
+        user: { ...{ id: user.id }, name },
+        expires: new Date(Date.now() + 60000).toISOString(),
+      },
       req: undefined,
       res: undefined,
     });
@@ -129,8 +132,16 @@ void test(
           sendRaynor(superPower),
         ]);
         assert.deepEqual(activations.map(({ status }) => status).sort(), ["fulfilled", "rejected"]);
-        assert.deepEqual(ownEvents, [{ matchId, type: "starcraft-state-changed" }]);
-        assert.deepEqual(enemyEvents, ownEvents);
+        assert.equal(ownEvents.length, 1);
+        assert.equal(enemyEvents.length, 1);
+        const [ownPower] = ownEvents;
+        const [enemyPower] = enemyEvents;
+        assert.equal(ownPower.type, "starcraft-state-changed");
+        assert.equal(enemyPower.type, "starcraft-state-changed");
+        assert.ok(ownPower.update?.changedPlayers[0]?.starcraftScan?.awaitingDeployment);
+        assert.equal(enemyPower.update?.changedPlayers[0]?.starcraftScan, undefined);
+        assert.ok(ownPower.update.changedUnits.some(({ type }) => type === "tempest"));
+        assert.deepEqual(enemyPower.update?.changedUnits, []);
       } finally {
         ownSub.unsubscribe();
         enemySub.unsubscribe();

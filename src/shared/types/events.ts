@@ -25,6 +25,7 @@ import type { WWUnit } from "shared/schemas/unit";
 import type { Weather } from "shared/schemas/weather";
 import type { StarcraftUnitId } from "shared/starcraft/unit-registry";
 import type { CapturableTile, PlayerInMatch } from "./server-match-state";
+import type { StarcraftBoardUpdate } from "./battlefield";
 
 /** player slot 0 implicity starts */
 export type MatchStartEvent = {
@@ -252,6 +253,10 @@ export type NonStoredEvent = WithPlayer &
       }
   );
 
-export type Emittable = (EmittableEvent | NonStoredEvent | { type: "starcraft-state-changed" }) & {
+export type Emittable = (
+  | EmittableEvent
+  | NonStoredEvent
+  | { type: "starcraft-state-changed"; update?: StarcraftBoardUpdate }
+) & {
   matchId: string;
 };

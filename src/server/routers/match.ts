@@ -26,11 +26,10 @@ import {
   router,
 } from "../trpc/trpc-setup";
 import { createMatchProcedure } from "./match/create";
-import { renderUnitForClient, starcraftBoardForTeam } from "./match/starcraft-view";
+import { renderUnitForClient, starcraftViewForTeam } from "./match/starcraft-view";
 import {
   getMatchMember,
   matchToFrontend,
-  redactStarcraftPlayer,
   throwIfMatchNotInSetupState,
   validateMatchCommander,
 } from "./match/util";
@@ -65,27 +64,25 @@ export const matchRouter = router({
   full: matchBaseProcedure.query(({ ctx: { match, currentPlayer } }) => {
     const team = match.isStarcraft() ? getMatchMember(match, currentPlayer.id).team : undefined;
 
-    const board =
+    const view =
       team === undefined
-        ? { changeableTiles: match.changeableTiles, units: match.units.map(renderUnitForClient) }
-        : starcraftBoardForTeam(match, team);
+        ? {
+            revision: 0,
+            changeableTiles: match.changeableTiles,
+            units: match.units.map(renderUnitForClient),
+            players: match.getAllPlayers().map((player) => player.data),
+            status: match.status,
+            turn: match.turn,
+          }
+        : starcraftViewForTeam(match, team);
 
     return {
       id: match.id,
       leagueType: match.leagueType,
-      ...board,
+      ...view,
       currentWeather: match.getCurrentWeather(),
       map: match.map.data,
-      players: match
-        .getAllPlayers()
-        .map((player) =>
-          team !== undefined && player.team !== team
-            ? redactStarcraftPlayer(player.data)
-            : player.data,
-        ),
       rules: match.rules,
-      status: match.status,
-      turn: match.turn,
     };
   }),
 

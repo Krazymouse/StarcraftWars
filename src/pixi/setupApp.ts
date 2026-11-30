@@ -39,7 +39,7 @@ export function setupApp(
     menus,
   );
   app.stage.addChild(camera);
-  return { camera, map, units, scan, range, effects, interaction, menus };
+  return { camera, map, units, scan, range, effects, interaction, menus, ticker: app.ticker };
 }
 
 export function clearLayer(layer: Container) {

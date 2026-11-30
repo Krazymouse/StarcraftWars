@@ -1,6 +1,8 @@
 "use client";
 
 import { Application } from "pixi.js";
+import { AnimationQueue } from "pixi/animation-queue";
+import { playBattlefieldAnimation } from "pixi/battlefield-animation";
 import { renderedTileSize } from "pixi/board-geometry";
 import { handleClick, handleHover } from "pixi/handleClick";
 import { createTilesContainer } from "pixi/interactiveTileFunctions";
@@ -8,9 +10,10 @@ import type { LoadedSpriteSheet } from "pixi/load-spritesheet";
 import { clearLayer, setupApp } from "pixi/setupApp";
 import type { PathNode } from "pixi/show-pathing";
 import { trpcActions } from "pixi/trpcActions";
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { MainAction } from "shared/schemas/action";
 import type { Position } from "shared/schemas/position";
+import type { BattlefieldAnimation } from "shared/types/battlefield";
 import { canChooseDeploymentCenter, getPowerCross } from "shared/starcraft/powers";
 import type { MatchWrapper } from "shared/wrappers/match";
 import type { PlayerInMatchWrapper } from "shared/wrappers/player-in-match";
@@ -20,6 +23,11 @@ export type PowerTargetMode = "strike" | "deployment" | null;
 
 let rendererInstances = 0;
 
+type QueuedFrame = {
+  animation?: BattlefieldAnimation;
+  commit: () => MatchWrapper | undefined | Promise<MatchWrapper | undefined>;
+};
+
 export function usePixi(
   match: MatchWrapper,
   spriteSheets: LoadedSpriteSheet,
@@ -28,10 +36,14 @@ export function usePixi(
   openResearchLab: (position: Position) => void,
   powerTargetMode: PowerTargetMode,
   clearStrikeTarget: () => void,
+  refreshMatch: () => Promise<MatchWrapper | undefined>,
 ) {
   const pixiHostRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<ReturnType<typeof setupApp> | null>(null);
   const scanKey = useRef("");
+  const renderedMatch = useRef(match);
+  const inFlight = useRef(false);
+  const [animating, setAnimating] = useState(false);
   const selected = useRef<UnitWrapper | null>(null);
   const moveTiles = useRef<Map<Position, PathNode> | null>(null);
   const rangeMode = useRef<"attack" | "movement" | "vision">("movement");
@@ -48,6 +60,7 @@ export function usePixi(
     openResearchLab,
     clearStrikeTarget,
     mutateAsync,
+    refreshMatch,
   });
 
   useLayoutEffect(() => {
@@ -59,8 +72,16 @@ export function usePixi(
       openResearchLab,
       clearStrikeTarget,
       mutateAsync,
+      refreshMatch,
     };
   });
+
+  const [queue] = useState(
+    () =>
+      new AnimationQueue(setAnimating, () => {
+        void current.current.refreshMatch();
+      }),
+  );
 
   const reset = useCallback(() => {
     const scene = sceneRef.current;
@@ -75,14 +96,15 @@ export function usePixi(
     path.current = null;
   }, []);
 
-  const reconcile = useCallback(() => {
+  const reconcile = useCallback((latest: MatchWrapper) => {
     const scene = sceneRef.current;
-    const { match: latest, player: viewer } = current.current;
+    const viewer = latest.getPlayerById(current.current.player.data.id);
 
-    if (scene === null) {
+    if (scene === null || viewer === undefined) {
       return;
     }
 
+    renderedMatch.current = latest;
     scene.map.reconcile(latest);
     scene.units.reconcile(latest);
     const activeScans = JSON.stringify(viewer.team.players.map(({ data }) => data.starcraftScan));
@@ -111,19 +133,58 @@ export function usePixi(
     }
   }, []);
 
-  const sendAction = useCallback(async (action: MainAction) => {
-    const state = current.current;
+  const enqueueFrame = useCallback(
+    (prepare: (frame: MatchWrapper) => QueuedFrame | undefined) => {
+      queue.add(async (signal) => {
+        const next = prepare(renderedMatch.current);
 
-    try {
-      await state.mutateAsync({
-        ...action,
-        playerId: state.player.data.id,
-        matchId: state.match.id,
+        if (next === undefined) {
+          return;
+        }
+
+        reset();
+
+        const scene = sceneRef.current;
+
+        if (scene !== null && next.animation !== undefined) {
+          await playBattlefieldAnimation(scene, renderedMatch.current, next.animation, signal);
+        }
+
+        if (!signal.aborted) {
+          const frame = await next.commit();
+
+          if (!signal.aborted && frame !== undefined) {
+            reconcile(frame);
+          }
+        }
       });
-    } catch {
-      // The mutation retains the server error for the controls.
-    }
-  }, []);
+    },
+    [queue, reconcile, reset],
+  );
+
+  const sendAction = useCallback(
+    async (action: MainAction) => {
+      if (queue.busy || inFlight.current) {
+        return;
+      }
+
+      const state = current.current;
+      inFlight.current = true;
+
+      try {
+        await state.mutateAsync({
+          ...action,
+          playerId: state.player.data.id,
+          matchId: state.match.id,
+        });
+      } catch {
+        // The mutation retains the server error for the controls.
+      } finally {
+        inFlight.current = false;
+      }
+    },
+    [queue],
+  );
 
   useEffect(() => {
     const host = pixiHostRef.current;
@@ -142,6 +203,10 @@ export function usePixi(
     });
 
     const onTileClick = (position: Position) => {
+      if (queue.busy || inFlight.current) {
+        return;
+      }
+
       const state = current.current;
 
       if (state.powerTargetMode === "strike") {
@@ -177,6 +242,10 @@ export function usePixi(
     };
 
     const onTileHover = (position: Position) => {
+      if (queue.busy || inFlight.current) {
+        return;
+      }
+
       const state = current.current;
 
       if (state.powerTargetMode !== null) {
@@ -208,24 +277,41 @@ export function usePixi(
     const scene = setupApp(app, initial.match, initial.spriteSheets, onTileClick, onTileHover);
     sceneRef.current = scene;
     scanKey.current = "";
-    reconcile();
+    reconcile(initial.match);
     app.view.dataset.pixiInstance = String(++rendererInstances);
     app.view.style.imageRendering = "pixelated";
     host.appendChild(app.view);
 
     return () => {
+      queue.clear();
       reset();
       sceneRef.current = null;
       app.destroy(true, { children: true, texture: false, baseTexture: false });
     };
-  }, [matchId, reconcile, reset, sendAction]);
+  }, [matchId, queue, reconcile, reset, sendAction]);
 
   useLayoutEffect(() => {
-    reset();
-    reconcile();
-  }, [match, player, eventTrigger, reconcile, reset]);
+    if (!queue.busy) {
+      reset();
+      reconcile(match);
+    }
+  }, [match, player, eventTrigger, queue, reconcile, reset]);
 
   useLayoutEffect(reset, [powerTargetMode, reset]);
 
-  return { pixiHostRef, actionError: actionMutation.error?.message };
+  const resetPlayback = useCallback(() => {
+    queue.clear();
+    reset();
+    reconcile(current.current.match);
+  }, [queue, reconcile, reset]);
+
+  return {
+    pixiHostRef,
+    actionError: actionMutation.error?.message,
+    sendAction,
+    enqueueFrame,
+    resetPlayback,
+    animating,
+    busy: animating || actionMutation.isLoading,
+  };
 }

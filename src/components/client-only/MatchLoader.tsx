@@ -1,8 +1,11 @@
+import type { inferRouterOutputs } from "@trpc/server";
 import { useQuery } from "@tanstack/react-query";
 import type { SpritesheetDataByArmy } from "frontend/components/match/getSpritesheetData";
 import { trpc } from "frontend/utils/trpc-client";
 import { loadSpritesFromSpriteMap } from "pixi/load-spritesheet";
 import { Assets } from "pixi.js";
+import type { AppRouter } from "server/routers/app";
+import { applyStarcraftBoardUpdate, type StarcraftBoardUpdate } from "shared/types/battlefield";
 import { MatchWrapper } from "shared/wrappers/match";
 import { UnitWrapper } from "shared/wrappers/unit";
 import { MatchRenderer } from "./MatchRenderer";
@@ -12,6 +15,23 @@ type Props = {
   playerId: string;
   spritesheetDataByArmy: SpritesheetDataByArmy;
 };
+
+type MatchSnapshot = inferRouterOutputs<AppRouter>["match"]["full"];
+
+function wrapMatch(match: MatchSnapshot) {
+  return new MatchWrapper(
+    match.id,
+    match.leagueType,
+    structuredClone(match.changeableTiles),
+    match.rules,
+    match.status,
+    match.map,
+    structuredClone(match.players),
+    structuredClone(match.units),
+    UnitWrapper,
+    match.turn,
+  );
+}
 
 export function MatchLoader({ matchId, playerId, spritesheetDataByArmy }: Props) {
   const spriteSheetQuery = useQuery({
@@ -25,36 +45,41 @@ export function MatchLoader({ matchId, playerId, spritesheetDataByArmy }: Props)
     },
   });
 
-  const fullMatchQuery = trpc.match.full.useQuery(
-    { matchId, playerId },
-    {
-      queryKey: [
-        "match.full",
-        {
-          matchId,
-          playerId,
-        },
-      ],
-      refetchIntervalInBackground: false,
-      refetchOnReconnect: true,
-      //refetchInterval: 10000,
-      refetchOnWindowFocus: true,
-      select(match) {
-        return new MatchWrapper(
-          match.id,
-          match.leagueType,
-          structuredClone(match.changeableTiles),
-          match.rules,
-          match.status,
-          match.map,
-          structuredClone(match.players),
-          structuredClone(match.units),
-          UnitWrapper,
-          match.turn,
-        );
+  const input = { matchId, playerId };
+  const utils = trpc.useUtils();
+  const fullMatchQuery = trpc.match.full.useQuery(input, {
+    refetchOnReconnect: false,
+    refetchOnWindowFocus: false,
+    select: wrapMatch,
+  });
+  const refreshMatch = async () => (await fullMatchQuery.refetch()).data;
+
+  function prepareUpdate(update: StarcraftBoardUpdate) {
+    const view = utils.match.full.getData(input);
+
+    if (view === undefined || view.revision + 1 < update.revision) {
+      return { commit: refreshMatch };
+    }
+
+    if (view.revision >= update.revision) {
+      return undefined;
+    }
+
+    return {
+      animation: update.animation,
+      commit() {
+        const current = utils.match.full.getData(input);
+
+        if (current?.revision !== view.revision) {
+          return undefined;
+        }
+
+        const next = applyStarcraftBoardUpdate(current, update);
+        utils.match.full.setData(input, next);
+        return wrapMatch(next);
       },
-    },
-  );
+    };
+  }
 
   if (fullMatchQuery.data === undefined || spriteSheetQuery.data === undefined) {
     return fullMatchQuery.isError || spriteSheetQuery.isError ? (
@@ -76,7 +101,8 @@ export function MatchLoader({ matchId, playerId, spritesheetDataByArmy }: Props)
         key={matchId}
         match={fullMatchQuery.data}
         spriteSheets={spriteSheetQuery.data}
-        refreshMatch={() => void fullMatchQuery.refetch()}
+        refreshMatch={refreshMatch}
+        prepareUpdate={prepareUpdate}
         player={player}
       />
     </div>

@@ -39,14 +39,26 @@ export class BattlefieldUnitSprite extends Container {
     this.zIndex = y;
   }
 
-  update(unit: UnitWrapper) {
-    const frames = this.textures(unit);
+  faceMovement(unit: UnitWrapper, from: Position, to: Position) {
+    const direction = from[1] === to[1] ? "side" : to[1] < from[1] ? "up" : "down";
+    const key = getUnitSpriteKey(unit.data.type);
+    const frames = this.sheets[unit.player.data.army].animations[`${key}-m${direction}`];
+    this.setFrames(frames ?? this.textures(unit), direction === "side" && to[0] < from[0]);
+  }
 
+  private setFrames(frames: AnimatedSprite["textures"], flipped = false) {
     if (this.body.textures !== frames) {
       this.body.textures = frames;
       this.body.play();
     }
 
+    this.body.anchor.x = flipped ? 1 : 0;
+    this.body.scale.x = flipped ? -1 : 1;
+  }
+
+  update(unit: UnitWrapper) {
+    this.setFrames(this.textures(unit));
+    this.visible = true;
     this.place(unit.data.position);
     this.body.alpha = unit.match.isStarcraft() && unit.isStarcraftCloaked() ? 0.55 : 1;
     this.body.tint = unit.data.isReady ? 0xffffff : 0xbbbbbb;

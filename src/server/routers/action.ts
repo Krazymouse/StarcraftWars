@@ -28,7 +28,8 @@ import { mainEventToEmittables } from "../../shared/match-logic/events/event-to-
 import { updateMoveVision } from "../../shared/match-logic/events/handlers/move";
 import { fillDiscoveredUnitsAndProperties } from "../../shared/match-logic/events/vision-update";
 import { matchBaseProcedure, playerInMatchBaseProcedure, router } from "../trpc/trpc-setup";
-import { starcraftBoardForTeam } from "./match/starcraft-view";
+import { visibleImpact, visibleMovement } from "./match/battlefield-animation";
+import { diffStarcraftView, starcraftViewForTeam } from "./match/starcraft-view";
 
 const attachSubEvent = (
   mainEventWithoutSubEvent: MainEventsWithoutSubEvents,
@@ -72,9 +73,15 @@ async function persistStarcraftAction(match: MatchWrapper, event: MainEventWithS
     (eliminatedSlot !== undefined && isStarcraftFinalElimination(match, eliminatedSlot)) ||
     (event.type === "passTurn" && event.turns.some((turn) => turn.starcraftCrystalVictory)) ||
     (subEvent?.type === "attack" && subEvent.starcraft?.handoff?.starcraftCrystalVictory === true);
-  const visibleBefore = match.teams.map((team) =>
-    JSON.stringify(starcraftBoardForTeam(match, team)),
-  );
+  const mover = event.type === "move" ? match.getUnitOrThrow(event.path[0]) : undefined;
+  const before = match.teams.map((team) => ({
+    team,
+    view: structuredClone(starcraftViewForTeam(match, team)),
+    movement:
+      event.type === "move" && mover !== undefined
+        ? visibleMovement(event, mover, team)
+        : undefined,
+  }));
 
   const saveEvent = prisma.event.create({ data: { matchId: match.id, content: event } });
 
@@ -87,24 +94,27 @@ async function persistStarcraftAction(match: MatchWrapper, event: MainEventWithS
     await saveEvent;
   }
 
+  // A power's targets are visible before its damage. Move impacts use vision at the resolved endpoint.
+  const powerImpacts =
+    event.type === "coPower" ? before.map(({ team }) => visibleImpact(event, team)) : undefined;
   applyMainEventToMatch(match, event);
+  const impacts = powerImpacts ?? before.map(({ team }) => visibleImpact(event, team));
 
   if (event.type === "move") {
     applySubEventToMatch(match, event);
   }
 
-  match.teams.forEach((team, index) => {
-    if (
-      event.type === "passTurn" ||
-      event.type === "coPower" ||
-      (event.type === "starcraftDeploy" && team === match.getCurrentTurnPlayer().team) ||
-      (event.type === "research" &&
-        team.players.some((player) => player.data.slot === event.playerSlot)) ||
-      eliminatedSlot !== undefined ||
-      visibleBefore[index] !== JSON.stringify(starcraftBoardForTeam(match, team))
-    ) {
+  before.forEach(({ team, view, movement }, index) => {
+    const impact = impacts[index];
+    const animation =
+      movement === undefined && impact === undefined ? undefined : { movement, impact };
+    const update = diffStarcraftView(view, starcraftViewForTeam(match, team), animation);
+
+    if (update !== undefined) {
+      team.boardRevision = update.revision;
+
       for (const player of team.players) {
-        emit(player.data.id, { matchId: match.id, type: "starcraft-state-changed" });
+        emit(player.data.id, { matchId: match.id, type: "starcraft-state-changed", update });
       }
     }
 

@@ -194,7 +194,7 @@ export const mainEventToEmittables = (
               isPositionVisible(event.path[pInd]) ||
               isPositionVisible(event.path[pInd + 1])
             ) {
-              shownPath.push(event.path[0]);
+              shownPath.push(event.path[pInd]);
             }
           }
 

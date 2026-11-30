@@ -1,5 +1,6 @@
 "use client";
 import { trpc } from "frontend/utils/trpc-client";
+import { splitAdjacentPath } from "pixi/battlefield-animation";
 import type { LoadedSpriteSheet } from "pixi/load-spritesheet";
 import { useCallback, useState } from "react";
 import { applyAbilityEvent } from "shared/match-logic/events/handlers/ability";
@@ -8,6 +9,7 @@ import { applyBuildEvent } from "shared/match-logic/events/handlers/build";
 import { applyMoveEvent } from "shared/match-logic/events/handlers/move";
 import { applyPassTurnEvent } from "shared/match-logic/events/handlers/passTurn";
 import type { Position } from "shared/schemas/position";
+import type { BattlefieldAnimation, StarcraftBoardUpdate } from "shared/types/battlefield";
 import { countTeamCrystals, crystalVictoryCount } from "shared/starcraft/crystals";
 import { getStarcraftPower } from "shared/starcraft/powers";
 import type { MatchWrapper } from "shared/wrappers/match";
@@ -19,10 +21,16 @@ type Props = {
   match: MatchWrapper;
   player: PlayerInMatchWrapper;
   spriteSheets: LoadedSpriteSheet;
-  refreshMatch: () => void;
+  refreshMatch: () => Promise<MatchWrapper | undefined>;
+  prepareUpdate: (update: StarcraftBoardUpdate) =>
+    | {
+        animation?: BattlefieldAnimation;
+        commit: () => MatchWrapper | undefined | Promise<MatchWrapper | undefined>;
+      }
+    | undefined;
 };
 
-export function MatchRenderer({ match, player, spriteSheets, refreshMatch }: Props) {
+export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepareUpdate }: Props) {
   const [eventTrigger, setEventTrigger] = useState(0);
   const [researchOpen, setResearchOpen] = useState(false);
   const [selectedLab, setSelectedLab] = useState<Position | null>(null);
@@ -55,21 +63,19 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch }: Pro
       : isPlayerTurn
         ? "Pass Turn"
         : "Not your turn";
-  const { pixiHostRef, actionError } = usePixi(
-    match,
-    spriteSheets,
-    player,
-    eventTrigger,
-    openResearchLab,
-    powerTargetMode,
-    clearStrikeTarget,
-  );
+  const { pixiHostRef, actionError, sendAction, enqueueFrame, resetPlayback, animating, busy } =
+    usePixi(
+      match,
+      spriteSheets,
+      player,
+      eventTrigger,
+      openResearchLab,
+      powerTargetMode,
+      clearStrikeTarget,
+      refreshMatch,
+    );
 
-  const passTurnMutation = trpc.action.send.useMutation();
-  const powerMutation = trpc.action.send.useMutation();
-  const actionInput = { playerId: player.data.id, matchId: match.id };
-  const errorMessage =
-    actionError ?? powerMutation.error?.message ?? passTurnMutation.error?.message;
+  const errorMessage = actionError;
 
   trpc.action.onEvent.useSubscription(
     {
@@ -78,52 +84,66 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch }: Pro
     },
     {
       onStarted() {
-        if (match.isStarcraft()) {
-          refreshMatch();
-        }
+        resetPlayback();
+        enqueueFrame(() => ({ commit: refreshMatch }));
       },
       onData(event) {
-        if (event.type === "starcraft-state-changed" || event.type === "matchStart") {
-          refreshMatch();
+        if (event.type === "starcraft-state-changed") {
+          const { update } = event;
+
+          if (update === undefined) {
+            enqueueFrame(() => ({ commit: refreshMatch }));
+          } else {
+            enqueueFrame(() => prepareUpdate(update));
+          }
+
           return;
         }
 
-        switch (event.type) {
-          case "build": {
-            applyBuildEvent(match, event);
-
-            break;
-          }
-          case "passTurn": {
-            applyPassTurnEvent(match, event);
-            refreshMatch();
-            break;
-          }
-          case "move": {
-            if (event.path.length === 0 || !match.getUnit(event.path[0])) {
-              break;
-            }
-
-            applyMoveEvent(match, event);
-
-            const finalPosition: Position = event.path[event.path.length - 1];
-
-            switch (event.subEvent.type) {
-              case "attack": {
-                applyEmittableAttackEvent(match, event.subEvent);
-                break;
-              }
-              case "ability": {
-                applyAbilityEvent(match, event.subEvent, finalPosition);
-                break;
-              }
-            }
-
-            break;
-          }
+        if (event.type === "matchStart") {
+          enqueueFrame(() => ({ commit: refreshMatch }));
+          return;
         }
 
-        setEventTrigger((trigger) => trigger + 1);
+        enqueueFrame((frame) => {
+          const mover =
+            event.type === "move" && event.path.length > 0
+              ? frame.getUnit(event.path[0])
+              : undefined;
+          const animation: BattlefieldAnimation | undefined =
+            event.type === "move" && mover !== undefined && event.path.length > 1
+              ? {
+                  movement: {
+                    unit: { ...mover.data, renderId: mover.getRenderId() },
+                    segments: splitAdjacentPath(event.path),
+                  },
+                }
+              : undefined;
+
+          return {
+            animation,
+            commit() {
+              if (event.type === "build") {
+                applyBuildEvent(frame, event);
+              } else if (event.type === "passTurn") {
+                applyPassTurnEvent(frame, event);
+                void refreshMatch();
+              } else if (event.type === "move" && mover !== undefined) {
+                applyMoveEvent(frame, event);
+                const position = event.path[event.path.length - 1];
+
+                if (event.subEvent.type === "attack") {
+                  applyEmittableAttackEvent(frame, event.subEvent);
+                } else if (event.subEvent.type === "ability") {
+                  applyAbilityEvent(frame, event.subEvent, position);
+                }
+              }
+
+              setEventTrigger((trigger) => trigger + 1);
+              return frame;
+            },
+          };
+        });
       },
     },
   );
@@ -140,10 +160,10 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch }: Pro
       </p>
       <button
         className="btn @select-none"
-        disabled={!isPlayerTurn || awaitingDeployment || passTurnMutation.isLoading}
+        disabled={!isPlayerTurn || awaitingDeployment || busy}
         onClick={() => {
           clearStrikeTarget();
-          passTurnMutation.mutate({ type: "passTurn", ...actionInput });
+          void sendAction({ type: "passTurn" });
         }}
       >
         {turnLabel}
@@ -176,13 +196,13 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch }: Pro
                   !isPlayerTurn ||
                   hasActivePower ||
                   powerTargetMode !== null ||
-                  powerMutation.isLoading ||
+                  busy ||
                   player.data.powerMeter < power.cost
                 }
                 onClick={() =>
                   power.effect.type === "strike"
                     ? setSelectingStrike(true)
-                    : powerMutation.mutate({ type: "coPower", isSuper, ...actionInput })
+                    : void sendAction({ type: "coPower", isSuper })
                 }
               >
                 {power.name} ({power.cost.toLocaleString()})
@@ -203,8 +223,8 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch }: Pro
               <p role="status">Choose a visible center to deploy Marines.</p>
               <button
                 className="btn"
-                disabled={powerMutation.isLoading}
-                onClick={() => powerMutation.mutate({ type: "starcraftDeploy", ...actionInput })}
+                disabled={busy}
+                onClick={() => void sendAction({ type: "starcraftDeploy" })}
               >
                 Skip deployment
               </button>
@@ -223,10 +243,10 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch }: Pro
         </button>
       )}
       {starcraft && researchOpen && !awaitingDeployment && (
-        <ResearchPanel player={player} selectedLab={selectedLab} />
+        <ResearchPanel player={player} selectedLab={selectedLab} disabled={busy} />
       )}
       {errorMessage !== undefined && <p role="alert">{errorMessage}</p>}
-      <div ref={pixiHostRef} />
+      <div ref={pixiHostRef} data-animating={animating} />
     </>
   );
 }

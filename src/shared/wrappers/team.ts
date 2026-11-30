@@ -7,6 +7,7 @@ import { PlayerInMatchWrapper } from "./player-in-match";
 import { getUnitVisionRange, Vision } from "./vision";
 
 export class TeamWrapper {
+  public boardRevision = 0;
   public players: PlayerInMatchWrapper[];
   public vision: Vision | null = null; // changes from null to vision to null when it rains / clear in awds
 

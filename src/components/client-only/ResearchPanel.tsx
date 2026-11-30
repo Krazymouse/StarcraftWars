@@ -33,9 +33,11 @@ function describeUpgrade(effect: ResearchEffect) {
 export function ResearchPanel({
   player,
   selectedLab,
+  disabled,
 }: {
   player: PlayerInMatchWrapper;
   selectedLab: Position | null;
+  disabled: boolean;
 }) {
   const { match } = player;
   const purchase = trpc.action.send.useMutation();
@@ -74,7 +76,11 @@ export function ResearchPanel({
                 className="btn @shrink-0"
                 aria-label={`Research ${name} for ${cost} minerals`}
                 disabled={
-                  lab === undefined || !active || player.data.funds < cost || purchase.isLoading
+                  disabled ||
+                  lab === undefined ||
+                  !active ||
+                  player.data.funds < cost ||
+                  purchase.isLoading
                 }
                 onClick={() => {
                   if (lab !== undefined) {

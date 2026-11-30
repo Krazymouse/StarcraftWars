@@ -95,6 +95,12 @@ Target branch: vertical-slice. Upstream audited revision: 0c5f481c84adfd0b5ef51a
 - React updates the current match and player references used by the existing event handlers. Refetch failures preserve the displayed board. The scene releases sprites, animations, and event listeners on unmount and keeps the shared sprite textures in the loader cache. The canvas exposes a `data-pixi-instance` value for lifecycle checks.
 - All 47 StarCraft tests passed with PostgreSQL integration enabled. The integration test checks that the Marine keeps its render ID across moves, abilities and a finished match.
 
+### Ordered battlefield animations
+
+- StarCraft action subscriptions send revisioned changes to the team’s visible board and player state. The client reconciles a full snapshot on reconnect or a revision gap. Moves use the server’s resolved path and transmit only visible segments. An interrupted move ends on the last open tile, and the interruption effect is visible to the moving team.
+- The client animates each tile before showing the impact, then applies the authoritative state to the existing scene. The queue blocks conflicting commands and cancels pending playback on reconnect and unmount.
+- All 50 StarCraft tests passed with PostgreSQL integration enabled. Tests cover visible movement segments, cloaking, interrupted paths, queue ordering and cancellation, snapshot reconstruction from an action update, and private scan state.
+
 ## Cross-cutting risks and open decisions
 
 - Existing direct/indirect, capture, transport, fuel and stealth checks are hardcoded to AW IDs; audit all callers, not just the damage function.
