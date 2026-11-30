@@ -5,7 +5,7 @@ import { createTRPCwebSocketServer } from "./common-server";
 import { matchStore } from "./match-store";
 
 const port = parseInt(process.env.PORT ?? "3001", 10);
-const app = next({ dev: false });
+const app = next({ dev: false, port, hostname: "0.0.0.0" });
 const handler = app.getRequestHandler();
 
 void (async () => {
@@ -18,13 +18,13 @@ void (async () => {
     }
 
     if (req.headers["x-forwarded-proto"] === "http") {
-      if (req.headers.host === undefined || typeof req.headers.url !== "string") {
+      if (req.headers.host === undefined || typeof typeof req.url !== "string") {
         throw new Error("Headers are incorrect");
       }
 
       // redirect to ssl
       res.writeHead(303, {
-        location: `https://` + req.headers.host + req.headers.url,
+        location: `https://` + req.headers.host + req.url,
       });
       res.end();
 
@@ -33,7 +33,7 @@ void (async () => {
 
     if (req.method === "OPTIONS") {
       res.writeHead(204, {
-        "Access-Control-Allow-Origin": "http://localhost:3000",
+        "Access-Control-Allow-Origin": process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
         "Access-Control-Allow-Credentials": "true",
         "Access-Control-Allow-Headers": "Content-Type, Authorization",
         "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
@@ -42,7 +42,7 @@ void (async () => {
       return;
     }
 
-    res.setHeader("Access-Control-Allow-Origin", "http://localhost:3000");
+    res.setHeader("Access-Control-Allow-Origin", process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000");
     res.setHeader("Access-Control-Allow-Credentials", "true");
 
     // set browsers to deny framing into an iframe (framebusting)
@@ -61,8 +61,8 @@ void (async () => {
     void handler(req, res, parsedUrl);
   });
 
-  createTRPCwebSocketServer({ server });
-  server.listen(port);
+  createTRPCwebSocketServer({ server, path: "/ws" });
+  server.listen(port, "0.0.0.0");
 
   console.log(`Production mode: Server listening at ${process.env.NEXT_PUBLIC_WS_URL}${port}`);
 })();

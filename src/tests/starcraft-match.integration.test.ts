@@ -48,7 +48,7 @@ void test(
       data: { name: fixtureName, numberOfPlayers: 2, tiles, predeployedUnits: [] },
     });
     const auth = appRouter.createCaller({
-      session: { user: { name: fixtureName }, expires: new Date(Date.now() + 60000).toISOString() },
+      session: { user: { ...{ id: user.id }, name: fixtureName }, expires: new Date(Date.now() + 60000).toISOString() },
       req: undefined,
       res: undefined,
     });

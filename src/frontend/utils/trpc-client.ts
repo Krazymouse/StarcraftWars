@@ -22,7 +22,7 @@ if (APP_URL === undefined || WS_URL === undefined) {
 const getEndingLink = (ctx: NextPageContext | undefined) => {
   if (typeof window === "undefined") {
     return httpBatchLink({
-      url: `${APP_URL}/api/trpc`,
+      url: `${process.env.RAILWAY_ENVIRONMENT_ID ? "http://127.0.0.1:" + (process.env.PORT ?? "3000") : APP_URL}/api/trpc`,
       headers() {
         if (!ctx?.req?.headers) {
           return {};
@@ -38,7 +38,7 @@ const getEndingLink = (ctx: NextPageContext | undefined) => {
   }
 
   return wsLink<AppRouter>({
-    client: createWSClient({ url: WS_URL }),
+    client: createWSClient({ url: window.location.protocol === "https:" ? `wss://${window.location.host}/ws` : WS_URL }),
   });
 };
 

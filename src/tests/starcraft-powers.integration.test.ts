@@ -55,7 +55,7 @@ void test(
       await prisma.user.delete({ where: { id: user.id } });
     });
     const auth = appRouter.createCaller({
-      session: { user: { name }, expires: new Date(Date.now() + 60000).toISOString() },
+      session: { user: { ...{ id: user.id }, name }, expires: new Date(Date.now() + 60000).toISOString() },
       req: undefined,
       res: undefined,
     });
