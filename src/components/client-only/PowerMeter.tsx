@@ -14,16 +14,16 @@ function describePower(power: Power) {
 
   switch (effect.type) {
     case "refresh":
-      description = `Refreshes eligible infantry for ${effect.hpCost / 10} HP each and lets them capture twice this turn.`;
+      description = `Refreshes your ${effect.units.map((unit) => unitPropertiesMap[unit].displayName).join(", ")} units above ${effect.hpCost / 10} HP. Each loses ${effect.hpCost / 10} HP and can capture twice this turn.`;
       break;
     case "scanAndDeploy":
-      description = `Scans a ${effect.scanSideLength}×${effect.scanSideLength} area and deploys ${unitPropertiesMap[effect.unit].displayName}s around a visible center you choose.`;
+      description = `Scans a ${effect.scanSideLength}×${effect.scanSideLength} area until your next turn and deploys ${unitPropertiesMap[effect.unit].displayName}s in a cross around a visible center you choose.`;
       break;
     case "strike":
-      description = `Deals ${effect.damage / 10} nonlethal damage to enemy units in a cross around the chosen tile.`;
+      description = `Deals ${effect.damage / 10} HP of nonlethal damage to enemy units in a cross. The center can be in fog.`;
       break;
     case "alliedDefense":
-      description = `Gives allied units +${effect.defenseBonus} defense.`;
+      description = `Gives your team +${effect.defenseBonus} defense until your next turn.`;
       break;
   }
 
@@ -72,24 +72,21 @@ export function PowerMeter({
     <div className={styles.powers} aria-label="Commander powers">
       <div className={styles.powerButtons}>
         {[normal, superPower].map((power, index) => (
-          <div className={styles.powerButton} key={power.name}>
+          <div
+            className={styles.powerButton}
+            key={power.name}
+            data-available={!controlsDisabled && charge >= power.cost}
+          >
             <button
               type="button"
               className={styles.command}
               aria-describedby={`${id}-power-${index}`}
-              // Keeping the control focusable makes its description available while it is dimmed.
-              aria-disabled={controlsDisabled || charge < power.cost}
-              onClick={() => {
-                if (!controlsDisabled && charge >= power.cost) {
-                  onActivate(index === 1);
-                }
-              }}
+              onClick={() => onActivate(index === 1)}
             >
               {power.name}
             </button>
             <span id={`${id}-power-${index}`} className={styles.powerTooltip} role="tooltip">
-              {describePower(power)} Requires {power.cost.toLocaleString()} charge. Current charge{" "}
-              {charge.toLocaleString(undefined, { maximumFractionDigits: 3 })}.
+              {describePower(power)}
             </span>
           </div>
         ))}

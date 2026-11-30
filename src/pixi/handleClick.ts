@@ -34,6 +34,7 @@ export const handleClick = (
   sendAction: (action: MainAction) => Promise<void>,
   setMenuHelp: (message: string | null) => void,
   resetScreen: () => void,
+  restoreMovement: MutableRefObject<(() => void) | null>,
 ) => {
   if (match.isStarcraft() && match.status !== "playing") {
     return;
@@ -124,6 +125,8 @@ export const handleClick = (
             );
           }
 
+          restoreMovement.current = () => selectUnit(currentUnit);
+          interactiveContainer.getChildByName("preAttackBox")?.destroy({ children: true });
           // display subaction menu next to unit in new position
           interactiveContainer.addChild(
             subActionMenu(
@@ -199,6 +202,7 @@ export const handleClick = (
         !player.getVersionProperties().unloadOnlyAfterMove
       ) {
         //Show subaction menu of transport to drop off units
+        currentUnitClickedRef.current = unitClicked;
         const unloadMenu = createUnloadMenu(
           match,
           player,

@@ -62,6 +62,7 @@ export class MatchWrapper<
     units: WWUnit[],
     UnitWrapperClass: new (unit: WWUnit, match: MatchWrapper) => UnitWrapperType,
     public turn: number,
+    public readonly visibleTiles?: readonly boolean[],
   ) {
     this.map = new MapWrapper(map);
     players.forEach((player) => this.addUnwrappedPlayer(player));

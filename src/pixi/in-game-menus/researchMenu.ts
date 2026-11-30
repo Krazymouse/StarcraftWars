@@ -3,6 +3,7 @@ import { unitPropertiesMap } from "shared/match-logic/game-constants/unit-proper
 import type { MainAction } from "shared/schemas/action";
 import type { Position } from "shared/schemas/position";
 import { abilities } from "shared/starcraft/abilities";
+import { units } from "shared/starcraft/unit-registry";
 import type { ResearchEffect } from "shared/starcraft/research";
 import { getResearchOptions } from "shared/starcraft/research-purchase";
 import type { PlayerInMatchWrapper } from "shared/wrappers/player-in-match";
@@ -14,17 +15,29 @@ import { createSubActionMenuElement } from "./subActionMenu";
 function describeUpgrade(effect: ResearchEffect) {
   switch (effect.type) {
     case "slowOnInitiatedAttack":
-      return `${unitPropertiesMap[effect.unit].displayName} attacks limit the target to ${effect.movement} movement for its next turn.`;
-    case "heal":
-      return `Heal restores ${effect.healing / 10} HP at range ${effect.range.join("–")}.`;
-    case "unlock":
-      return `Unlocks ${abilities[effect.ability].name}.`;
+      return `When a ${unitPropertiesMap[effect.unit].displayName} initiates an attack, the target can move only ${effect.movement} passable tile on its next turn.`;
+    case "heal": {
+      const ability = abilities.heal;
+      return `${unitPropertiesMap[ability.unit].displayName} heals ${effect.healing / 10} HP (up from ${ability.healing / 10}) at range ${effect.range.join("–")} (up from ${ability.range[1]} tile).`;
+    }
+    case "unlock": {
+      const ability = abilities[effect.ability];
+      const unit = unitPropertiesMap[ability.unit].displayName;
+      return ability.type === "pathDamage"
+        ? `${unit} unlocks ${ability.name}, dealing ${ability.damage / 10} nonlethal HP to enemy air within ${ability.radius} tile of its movement path. Cloaked targets are immune.`
+        : ability.type === "toggleCloak"
+          ? `${unit} unlocks ${ability.name} for ${ability.energyCost} energy, with ${ability.upkeep} energy upkeep per turn.`
+          : `${unit} unlocks ${ability.name}.`;
+    }
     case "energy": {
       const affected =
         effect.unit === undefined
-          ? "Raynor's energy units"
+          ? Object.entries(units)
+              .filter(([, unit]) => unit.commander === "raynor" && unit.energy !== undefined)
+              .map(([id]) => unitPropertiesMap[id as keyof typeof units].displayName)
+              .join(", ")
           : unitPropertiesMap[effect.unit].displayName;
-      return `${affected} gain ${effect.regenerationBonus} energy regeneration. New units start at full energy.`;
+      return `${affected} recover ${effect.regenerationBonus} extra energy per turn. New units start at full energy.`;
     }
     case "movement":
       return `${unitPropertiesMap[effect.unit].displayName} movement increases to ${effect.movement}.`;
@@ -61,13 +74,7 @@ export function researchMenu(
       state: purchased ? "purchased" : selectable ? undefined : "unavailable",
     });
     row.on("pointerenter", () => {
-      const status = purchased
-        ? "Researched. "
-        : !active
-          ? "Available on your turn. "
-          : !affordable
-            ? "Insufficient minerals. "
-            : "";
+      const status = purchased ? "Researched. " : !affordable ? "Insufficient minerals. " : "";
       setMenuHelp(status + describeUpgrade(effect));
     });
     row.on("pointerleave", () => setMenuHelp(null));

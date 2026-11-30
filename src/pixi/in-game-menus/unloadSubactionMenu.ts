@@ -11,6 +11,7 @@ import type { LoadedSpriteSheet } from "../load-spritesheet";
 import { tileConstructor } from "../sprite-constructor";
 import { createMenuElementsForUnits } from "./buildUnitMenu";
 import { onPrimaryTap } from "../interactiveTileFunctions";
+import { pushMenu } from "./navigation";
 import { createInGameMenu } from "./menuTemplate";
 import { createSubActionMenuElement } from "./subActionMenu";
 
@@ -135,8 +136,7 @@ export const createUnloadMenu = (
         );
 
         step2Menu.zIndex = 999;
-        interactiveContainer.addChild(step2Menu);
-        unload2Option.parent.destroy({ children: true });
+        pushMenu(interactiveContainer, step2Menu);
       });
 
       const waitOption = createSubActionMenuElement("WAIT", 1);
@@ -161,7 +161,7 @@ export const createUnloadMenu = (
         waitOption,
       ]);
       unload2OrWaitMenu.name = "unloadStep2ActionMenu";
-      interactiveContainer.addChild(unload2OrWaitMenu);
+      pushMenu(interactiveContainer, unload2OrWaitMenu);
     }
   };
 
@@ -183,18 +183,18 @@ export const createUnloadMenu = (
                 return isSamePosition(pos, unloadPos);
               }) === true);
 
-          unloadTilesContainer.visible = false;
           clickedUnloadPosition(unloadPos, true, canOtherUnitBeUnloaded);
-          unloadTilesContainer.destroy({ children: true });
+
+          if (currentUnitClickedRef.current === null) {
+            unloadTilesContainer.destroy({ children: true });
+          }
         });
 
         unloadTilesContainer.addChild(unloadTile);
       }
 
       unloadTilesContainer.zIndex = 999;
-      interactiveContainer.addChild(unloadTilesContainer);
-      //as soon a selection is done, destroy/erase the menu
-      menuElements[0].parent.destroy({ children: true });
+      pushMenu(interactiveContainer, unloadTilesContainer);
     });
   }
 
@@ -217,18 +217,18 @@ export const createUnloadMenu = (
                 return isSamePosition(pos, unloadPos);
               }) === true);
 
-          unloadTilesContainer.visible = false;
           clickedUnloadPosition(unloadPos, false, canOtherUnitBeUnloaded);
-          unloadTilesContainer.destroy({ children: true });
+
+          if (currentUnitClickedRef.current === null) {
+            unloadTilesContainer.destroy({ children: true });
+          }
         });
 
         unloadTilesContainer.addChild(unloadTile);
       }
 
       unloadTilesContainer.zIndex = 999;
-      interactiveContainer.addChild(unloadTilesContainer);
-      //as soon a selection is done, destroy/erase the menu
-      menuElements[0].parent.destroy({ children: true });
+      pushMenu(interactiveContainer, unloadTilesContainer);
     });
   }
 

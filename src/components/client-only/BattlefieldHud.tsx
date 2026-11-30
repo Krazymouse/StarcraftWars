@@ -1,16 +1,7 @@
 import { getTerrainDefenseStars } from "shared/match-logic/game-constants/terrain-properties";
 import type { Position } from "shared/schemas/position";
 import type { TileType } from "shared/schemas/tile";
-import {
-  canStarcraftCapture,
-  captureMaximum,
-  getStarcraftCaptureRemaining,
-} from "shared/starcraft/logistics";
-import {
-  getStarcraftDefenseStars,
-  getStarcraftMovementCost,
-  getStarcraftProperty,
-} from "shared/starcraft/map-tiles";
+import { getStarcraftDefenseStars, getStarcraftMovementCost } from "shared/starcraft/map-tiles";
 import type { MovementType } from "shared/starcraft/unit-registry";
 import type { PlayerInMatchWrapper } from "shared/wrappers/player-in-match";
 import styles from "./BattlefieldFrame.module.css";
@@ -88,22 +79,12 @@ export function BattlefieldHud({
         ? (match.getPlayerBySlot(tile.playerSlot)?.data.name ?? "Neutral")
         : "Unknown owner"
       : undefined;
-  const income =
-    starcraft && "playerSlot" in tile && getStarcraftProperty(tile.type).income > 0
-      ? match.rules.fundsPerProperty
+  const remaining =
+    unit !== undefined && "currentCapturePoints" in unit.data
+      ? unit.data.currentCapturePoints
       : undefined;
   const capture =
-    visible && "playerSlot" in tile
-      ? unit !== undefined && "currentCapturePoints" in unit.data
-        ? (unit.data.currentCapturePoints ?? (starcraft ? captureMaximum : undefined))
-        : starcraft
-          ? captureMaximum
-          : undefined
-      : undefined;
-  const progress =
-    starcraft && unit !== undefined && capture !== undefined && canStarcraftCapture(unit, position)
-      ? capture - getStarcraftCaptureRemaining(unit, position)
-      : undefined;
+    "playerSlot" in tile && remaining !== undefined && remaining > 0 ? remaining : undefined;
   const movement = unit?.getMovementCost(position);
 
   return (
@@ -115,8 +96,6 @@ export function BattlefieldHud({
         </span>
         {owner !== undefined && <span>{owner}</span>}
         {capture !== undefined && <span>{capture} CP</span>}
-        {progress !== undefined && <span>−{progress} CP per capture</span>}
-        {income !== undefined && <span>+{income} minerals/turn when owned</span>}
         {movement !== undefined && (
           <span>{movement === null ? "Blocked" : `Move cost ${movement}`}</span>
         )}

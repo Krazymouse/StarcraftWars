@@ -30,6 +30,7 @@ function wrapMatch(match: MatchSnapshot) {
     structuredClone(match.units),
     UnitWrapper,
     match.turn,
+    "visibleTiles" in match ? match.visibleTiles : undefined,
   );
 }
 

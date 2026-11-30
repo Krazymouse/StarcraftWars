@@ -134,6 +134,17 @@ Target branch: vertical-slice. Upstream audited revision: 0c5f481c84adfd0b5ef51a
 - After three days, the two Chromium clients retained one document each. Post-GC JS heap went from 9.6–9.7 MiB to 11.2–11.3 MiB. In the local software renderer, Chromium recorded 12 frames over 850 ms with two clients open and 25 frames over 1,005 ms with one client open. The initial match HTML includes about 368 kB of sprite atlas metadata.
 - Deployment verification used the Railway production entry point with local PostgreSQL and same-origin WebSockets.
 
+## Alpha Batch 3
+
+- The server includes a team-specific visibility mask in StarCraft snapshots and sends changes over the existing revisioned subscription. The persistent canvas shades unseen terrain. Forest concealment, mountain vision, allied vision, cloak and Orbital Command continue to use the shared rules. Fog snapshots omit opposing predeployed units and unseen ownership.
+- Right-click backs up one menu level before inspecting units. Canceling a destination restores movement selection for the same unit. Canceling an Orbital Command deployment target pauses target selection locally so the player can resume or explicitly skip deployment.
+- Visible targets get a red ring around the sprite for about a second. Movement finishes first, then the opening hit and counter play separately. Area damage plays simultaneously. Unit HP labels and destruction update after each ring. Authoritative actions still resolve immediately.
+- Commander charge starts at 300 per star. New damage events record the per-star value used for their cap. Older events replay with their original cap, and recorded activation costs continue to determine what was spent.
+- Power slots stay in place as their buttons appear and disappear. Power tooltips describe the effects, and research tooltips name the units affected. Property hover shows capture points only while a capture is underway. The local-turn frame glow pulses on its own four-second cycle and becomes steady with reduced motion.
+
+- TypeScript, changed-file ESLint and Prettier, the Next.js and server production builds, and all 55 StarCraft tests with PostgreSQL passed. The tests cover allied and mountain vision, concealed units, ordered damage groups, hidden damage targets, and historical meter replay. The standalone Advance Wars damage scenario also passed.
+- Two independent authenticated Chromium sessions inspected the same fog and clear matches. They checked fog shading against the clear view, hidden-unit privacy, menu backtracking, combat and Yamato, capture points, power thresholds, turn handoff and glow, and reconnection on the original canvas. A follow-up verified the Phoenix research tooltip and purchase, plus legacy Infantry production and turn handoffs. Production verification ran locally through the Railway server entry point.
+
 ## Cross-cutting risks and open decisions
 
 - Existing direct/indirect, capture, transport, fuel and stealth checks are hardcoded to AW IDs; audit all callers, not just the damage function.

@@ -1,7 +1,7 @@
-import { Container, type Application } from "pixi.js";
+import { Container, Graphics, type Application } from "pixi.js";
 import type { Position } from "shared/schemas/position";
 import type { MatchWrapper } from "shared/wrappers/match";
-import { renderMultiplier } from "./board-geometry";
+import { baseTileSize, mapBorder, renderMultiplier } from "./board-geometry";
 import type { LoadedSpriteSheet } from "./load-spritesheet";
 import { createMapLayer, renderInvisInteractiveTiles, renderMap } from "./renderMap";
 import { createUnitLayer } from "./renderUnits";
@@ -18,6 +18,8 @@ export function setupApp(
   camera.scale.set(renderMultiplier);
   const map = renderMap(match, spriteSheets);
   const units = createUnitLayer(spriteSheets);
+  const fog = new Graphics();
+  fog.eventMode = "none";
   const scan = createMapLayer("scan");
   const range = createMapLayer("range");
   const inspection = createMapLayer("inspection");
@@ -33,6 +35,7 @@ export function setupApp(
   camera.addChild(
     map.terrain,
     map.properties,
+    fog,
     scan,
     range,
     inspection,
@@ -41,9 +44,38 @@ export function setupApp(
     interaction,
     menus,
   );
+  fog.position.set(mapBorder, mapBorder);
   app.stage.addChild(camera);
+  let lastVisibility: readonly boolean[] | undefined;
   return {
     camera,
+    updateFog(tiles: readonly boolean[] | undefined) {
+      if (lastVisibility === tiles) {
+        return;
+      }
+
+      lastVisibility = tiles;
+      fog.clear();
+
+      if (tiles === undefined) {
+        return;
+      }
+
+      fog.beginFill(0x061222, 0.61);
+
+      for (const [index, visible] of tiles.entries()) {
+        if (!visible) {
+          fog.drawRect(
+            (index % match.map.width) * baseTileSize,
+            Math.floor(index / match.map.width) * baseTileSize,
+            baseTileSize,
+            baseTileSize,
+          );
+        }
+      }
+
+      fog.endFill();
+    },
     map,
     units,
     scan,

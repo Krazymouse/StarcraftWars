@@ -27,7 +27,7 @@ function tween(
     };
 
     const update = () => {
-      elapsed += Math.min(50, ticker.deltaMS);
+      elapsed += ticker.elapsedMS;
       const progress = Math.min(1, elapsed / duration);
       draw?.(progress);
 
@@ -43,7 +43,6 @@ function tween(
 }
 
 const impactColors = {
-  attack: 0xff845d,
   capture: 0xf5d16a,
   ability: 0xb995ff,
   production: 0x76e3b3,
@@ -56,7 +55,7 @@ export async function playBattlefieldAnimation(
   animation: BattlefieldAnimation,
   signal: AbortSignal,
 ) {
-  const { movement, impact } = animation;
+  const { movement, impact, damage } = animation;
 
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || signal.aborted) {
     return;
@@ -106,6 +105,40 @@ export async function playBattlefieldAnimation(
     }
   }
 
+  for (const hits of damage ?? []) {
+    if (signal.aborted) {
+      return;
+    }
+
+    const rings = new Graphics();
+    const center = baseTileSize / 2;
+    rings.lineStyle(1.5, 0xff3b3b);
+    const targets = hits.map(({ unit, hp }) => {
+      const [x, y] = unit.position;
+      const sprite = scene.units.ensure(new UnitWrapper(unit, match));
+      rings.drawCircle(x * baseTileSize + center, y * baseTileSize + center, baseTileSize * 0.71);
+      return { sprite, hp };
+    });
+    scene.effects.addChild(rings);
+    await tween(scene.ticker, 1000, signal);
+
+    if (!rings.destroyed) {
+      rings.destroy();
+    }
+
+    if (signal.aborted) {
+      return;
+    }
+
+    for (const { sprite, hp } of targets) {
+      sprite.showHealth(Math.ceil(hp / 10));
+
+      if (hp === 0) {
+        sprite.visible = false;
+      }
+    }
+  }
+
   if (impact !== undefined) {
     const flash = new Graphics();
     const radius = baseTileSize / 2;
@@ -113,11 +146,7 @@ export async function playBattlefieldAnimation(
     flash.beginFill(impactColors[impact.kind], 0.16);
 
     for (const [x, y] of impact.positions) {
-      flash.drawCircle(
-        x * baseTileSize + baseTileSize,
-        y * baseTileSize + baseTileSize,
-        radius * 0.85,
-      );
+      flash.drawCircle(x * baseTileSize + radius, y * baseTileSize + radius, radius * 0.85);
     }
 
     flash.endFill();

@@ -81,7 +81,18 @@ export const matchRouter = router({
       leagueType: match.leagueType,
       ...view,
       currentWeather: match.getCurrentWeather(),
-      map: match.map.data,
+      map:
+        team !== undefined && match.isFogOfWar()
+          ? {
+              ...match.map.data,
+              predeployedUnits: [],
+              tiles: match.map.data.tiles.map((row) =>
+                row.map((tile) =>
+                  "playerSlot" in tile ? { ...tile, playerSlot: -1 as const } : tile,
+                ),
+              ),
+            }
+          : match.map.data,
       rules: match.rules,
     };
   }),

@@ -1,3 +1,4 @@
+import { visibleDamage } from "server/routers/match/battlefield-animation";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { prepareStarcraftAction } from "shared/match-logic/events/action-to-event";
@@ -194,7 +195,12 @@ void test("Yamato uses fixed lethal damage at range, charges energy, and replays
     () => prepareStarcraftAction(match, cast("yamatoCannon", path, [3, 1])),
     /Invalid ability target/,
   );
-  const event = act(match, cast("yamatoCannon", path, [4, 0]));
+  const event = prepareStarcraftAction(match, cast("yamatoCannon", path, [4, 0]));
+  assert.deepEqual(
+    visibleDamage(event, cruiser.player.team)?.map((group) => group.map(({ hp }) => hp)),
+    [[0]],
+  );
+  apply(match, event);
   assert.equal(event.type, "move");
   assert.equal(event.subEvent.type, "starcraftAbility");
   assert.deepEqual(event.subEvent.affected, [{ position: [4, 0], hp: 0, damage: 90 }]);
@@ -236,7 +242,12 @@ void test("Strafe applies once per enemy aircraft across the entire route and co
     [2, 1],
     [3, 3],
   ]);
-  const strafe = act(match, cast("strafe", path));
+  const strafe = prepareStarcraftAction(match, cast("strafe", path));
+  assert.deepEqual(
+    visibleDamage(strafe, phoenix.player.team)?.map((group) => group.map(({ hp }) => hp)),
+    [[80, 80, 1]],
+  );
+  apply(match, strafe);
   assert.equal(strafe.type, "move");
   assert.deepEqual(strafe.path, path);
   assert.equal(strafe.subEvent.type, "starcraftAbility");

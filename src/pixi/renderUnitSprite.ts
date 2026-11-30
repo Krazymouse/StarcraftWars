@@ -1,5 +1,5 @@
 import { getUnitSpriteKey } from "frontend/components/match/unit-sprites";
-import { AnimatedSprite, Container, Sprite, Texture } from "pixi.js";
+import { AnimatedSprite, Container, Sprite, Text, Texture } from "pixi.js";
 import type { Position } from "shared/schemas/position";
 import type { UnitWrapper } from "shared/wrappers/unit";
 import { baseTileSize, mapBorder } from "./board-geometry";
@@ -15,6 +15,7 @@ function createBadge(x: number) {
 export class BattlefieldUnitSprite extends Container {
   private readonly body: AnimatedSprite;
   private readonly health = createBadge(8);
+  private readonly healthText?: Text;
   private readonly capture = createBadge(0);
 
   constructor(
@@ -27,6 +28,21 @@ export class BattlefieldUnitSprite extends Container {
     this.body.animationSpeed = 0.07;
     this.body.play();
     this.addChild(this.body, this.capture, this.health);
+
+    if (unit.match.isStarcraft()) {
+      this.healthText = new Text("", {
+        fontFamily: "sans-serif",
+        fontSize: 9,
+        fontWeight: "bold",
+        fill: 0xffffff,
+        stroke: 0x111820,
+        strokeThickness: 2,
+      });
+      this.healthText.anchor.set(1);
+      this.healthText.position.set(baseTileSize, baseTileSize);
+      this.addChild(this.healthText);
+    }
+
     this.update(unit);
   }
 
@@ -62,17 +78,31 @@ export class BattlefieldUnitSprite extends Container {
     this.place(unit.data.position);
     this.body.alpha = unit.match.isStarcraft() && unit.isStarcraftCloaked() ? 0.55 : 1;
     this.body.tint = unit.data.isReady ? 0xffffff : 0xbbbbbb;
-    const hp = unit.getVisualHP();
-    this.health.visible = hp !== 10 && unit.data.stats !== "hidden";
+    this.showHealth(unit.getVisualHP(), unit.data.stats !== "hidden");
     this.capture.visible =
       "currentCapturePoints" in unit.data && unit.data.currentCapturePoints !== undefined;
 
-    if (this.health.visible) {
-      this.updateBadge(this.health, `health-${hp}.png`);
-    }
-
     if (this.capture.visible) {
       this.updateBadge(this.capture, "capturing.png");
+    }
+  }
+
+  showHealth(hp: number, known = true) {
+    const show = hp !== 10 && known;
+
+    if (this.healthText !== undefined) {
+      this.health.visible = false;
+      this.healthText.visible = show;
+
+      if (show) {
+        this.healthText.text = String(hp);
+      }
+    } else {
+      this.health.visible = show;
+
+      if (show) {
+        this.updateBadge(this.health, `health-${hp}.png`);
+      }
     }
   }
 

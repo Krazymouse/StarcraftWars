@@ -28,7 +28,7 @@ import { mainEventToEmittables } from "../../shared/match-logic/events/event-to-
 import { updateMoveVision } from "../../shared/match-logic/events/handlers/move";
 import { fillDiscoveredUnitsAndProperties } from "../../shared/match-logic/events/vision-update";
 import { matchBaseProcedure, playerInMatchBaseProcedure, router } from "../trpc/trpc-setup";
-import { visibleImpact, visibleMovement } from "./match/battlefield-animation";
+import { visibleDamage, visibleImpact, visibleMovement } from "./match/battlefield-animation";
 import { diffStarcraftView, starcraftViewForTeam } from "./match/starcraft-view";
 
 const attachSubEvent = (
@@ -94,11 +94,12 @@ async function persistStarcraftAction(match: MatchWrapper, event: MainEventWithS
     await saveEvent;
   }
 
-  // A power's targets are visible before its damage. Move impacts use vision at the resolved endpoint.
-  const powerImpacts =
-    event.type === "coPower" ? before.map(({ team }) => visibleImpact(event, team)) : undefined;
+  // Resolve presentation against the positions and HP immediately before damage.
+  const powerDamage =
+    event.type === "coPower" ? before.map(({ team }) => visibleDamage(event, team)) : undefined;
   applyMainEventToMatch(match, event);
-  const impacts = powerImpacts ?? before.map(({ team }) => visibleImpact(event, team));
+  const damageGroups = powerDamage ?? before.map(({ team }) => visibleDamage(event, team));
+  const impacts = before.map(({ team }) => visibleImpact(event, team));
 
   if (event.type === "move") {
     applySubEventToMatch(match, event);
@@ -106,8 +107,12 @@ async function persistStarcraftAction(match: MatchWrapper, event: MainEventWithS
 
   before.forEach(({ team, view, movement }, index) => {
     const impact = impacts[index];
+    const groups = damageGroups[index];
+    const damage = groups !== undefined && groups.length > 0 ? groups : undefined;
     const animation =
-      movement === undefined && impact === undefined ? undefined : { movement, impact };
+      movement === undefined && impact === undefined && damage === undefined
+        ? undefined
+        : { movement, impact, damage };
     const update = diffStarcraftView(view, starcraftViewForTeam(match, team), animation);
 
     if (update !== undefined) {

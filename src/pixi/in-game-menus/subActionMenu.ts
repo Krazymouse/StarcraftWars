@@ -22,6 +22,7 @@ import type { LoadedSpriteSheet } from "../load-spritesheet";
 import { renderAttackTiles } from "../renderAttackTiles";
 import { renderStarcraftAbilityTargets, renderStrafePreview } from "../starcraft-ability-targets";
 import { tileConstructor } from "../sprite-constructor";
+import { pushMenu } from "./navigation";
 import { createInGameMenu } from "./menuTemplate";
 import { createUnloadMenu } from "./unloadSubactionMenu";
 
@@ -133,7 +134,8 @@ export default function subActionMenu(
     onPrimaryTap(menuElement, () => {
       switch (name) {
         case AvailableSubActions.Attack: {
-          interactiveContainer.addChild(
+          pushMenu(
+            interactiveContainer,
             renderAttackTiles(
               interactiveContainer,
               match,
@@ -189,7 +191,7 @@ export default function subActionMenu(
           }
 
           repairTilesContainer.zIndex = 999;
-          interactiveContainer.addChild(repairTilesContainer);
+          pushMenu(interactiveContainer, repairTilesContainer);
           break;
         }
 
@@ -228,7 +230,7 @@ export default function subActionMenu(
           }
 
           clickableLaunchTilesContainer.zIndex = 999;
-          interactiveContainer.addChild(clickableLaunchTilesContainer);
+          pushMenu(interactiveContainer, clickableLaunchTilesContainer);
           break;
         }
 
@@ -246,7 +248,7 @@ export default function subActionMenu(
           );
 
           unloadMenu.zIndex = 999;
-          interactiveContainer.addChild(unloadMenu);
+          pushMenu(interactiveContainer, unloadMenu);
           break;
         }
 
@@ -281,8 +283,9 @@ export default function subActionMenu(
         }
       }
 
-      //as soon a selection is done, destroy/erase the menu
-      menuElement.parent.destroy({ children: true });
+      if (currentUnitClickedRef.current === null) {
+        menuElement.parent.destroy({ children: true });
+      }
     });
 
     menuElements.push(menuElement);
@@ -309,8 +312,11 @@ export default function subActionMenu(
       interactiveContainer.getChildByName("preAttackBox")?.destroy({ children: true });
 
       if (isTargetedAbility(id)) {
-        setMenuHelp(`Choose a highlighted target for ${getActiveAbilityLabel(id)}. Esc cancels.`);
-        interactiveContainer.addChild(
+        setMenuHelp(
+          `Choose a highlighted target for ${getActiveAbilityLabel(id)}. Right-click to go back.`,
+        );
+        pushMenu(
+          interactiveContainer,
           renderStarcraftAbilityTargets(unit, path, id, sendAction, clearSelection),
         );
       } else {
@@ -320,9 +326,8 @@ export default function subActionMenu(
           subAction: { type: "starcraftAbility", abilityId: id },
         });
         clearSelection();
+        row.parent.destroy({ children: true });
       }
-
-      row.parent.destroy({ children: true });
     });
     menuElements.push(row);
   }

@@ -27,6 +27,48 @@
   font-size: 0.8125rem;
 }
 
+.frameShell {
+  position: relative;
+  isolation: isolate;
+}
+
+.frameShell::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 0.45rem;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: 0 0 0.65rem color-mix(in srgb, var(--faction-color) 55%, transparent);
+  animation: turnGlow 4s ease-in-out infinite;
+  transition: opacity 450ms ease-out;
+}
+
+.frameShell[data-active-turn="true"]::before {
+  opacity: 1;
+}
+
+@keyframes turnGlow {
+  0%,
+  100% {
+    box-shadow: 0 0 0.55rem color-mix(in srgb, var(--faction-color) 50%, transparent);
+  }
+
+  50% {
+    box-shadow: 0 0 1.1rem color-mix(in srgb, var(--faction-color) 80%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frameShell::before {
+    animation: none;
+  }
+}
+
+.frameShell[data-reduced-motion="true"]::before {
+  animation: none;
+}
+
 .frame {
   position: relative;
   isolation: isolate;
@@ -91,7 +133,11 @@
   cursor: default;
 }
 
-.powerButton .command[aria-disabled="false"] {
+.powerButton[data-available="false"] {
+  visibility: hidden;
+}
+
+.powerButton .command {
   border-color: var(--faction-color);
   background: #27465d;
   box-shadow: inset 0 -2px var(--faction-color);
@@ -359,11 +405,6 @@
 .inspectionTitle h2 {
   font-size: 1.1rem;
   font-weight: 750;
-}
-
-.inspectionTitle button {
-  flex: none;
-  margin-left: auto;
 }
 
 .inspectionSprite {

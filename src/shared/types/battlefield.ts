@@ -5,14 +5,16 @@ import type { ChangeableTile, PlayerInMatch } from "./server-match-state";
 
 export type BattlefieldAnimation = {
   movement?: { unit: WWUnit; segments: Position[][]; endsVisible?: boolean };
+  damage?: { unit: WWUnit; hp: number }[][];
   impact?: {
-    kind: "attack" | "capture" | "ability" | "production" | "interrupted";
+    kind: "capture" | "ability" | "production" | "interrupted";
     positions: Position[];
   };
 };
 
 export type StarcraftBoardView = {
   revision: number;
+  visibleTiles?: boolean[];
   changeableTiles: ChangeableTile[];
   units: WWUnit[];
   players: PlayerInMatch[];
@@ -22,6 +24,7 @@ export type StarcraftBoardView = {
 
 export type StarcraftBoardUpdate = {
   revision: number;
+  visibleTiles?: boolean[];
   changedUnits: WWUnit[];
   removedUnitIds: string[];
   changedTiles: ChangeableTile[];
@@ -55,6 +58,7 @@ export function applyStarcraftBoardUpdate<Snapshot extends StarcraftBoardView>(
   return {
     ...previous,
     revision: update.revision,
+    visibleTiles: update.visibleTiles ?? previous.visibleTiles,
     status: update.status,
     turn: update.turn,
     units: Array.from(units.values()),

@@ -24,6 +24,10 @@ export class TeamWrapper {
   }
 
   isPositionVisible(position: Position) {
+    if (this.match.visibleTiles !== undefined) {
+      return this.match.visibleTiles[position[1] * this.match.map.width + position[0]] === true;
+    }
+
     if (this.match.isFogOfWar()) {
       if (this.isWithinStarcraftScan(position)) {
         return true;
@@ -72,7 +76,7 @@ export class TeamWrapper {
     }
 
     if (this.match.isStarcraft()) {
-      return this.canSeeStarcraftUnit(unit);
+      return this.match.visibleTiles !== undefined || this.canSeeStarcraftUnit(unit);
     }
 
     if (playerSlots.includes(unit.player.data.slot)) {

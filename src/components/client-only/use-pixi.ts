@@ -4,6 +4,7 @@ import { Application, Point } from "pixi.js";
 import { AnimationQueue } from "pixi/animation-queue";
 import { playBattlefieldAnimation } from "pixi/battlefield-animation";
 import { baseTileSize, mapBorder, renderedTileSize } from "pixi/board-geometry";
+import { popMenu } from "pixi/in-game-menus/navigation";
 import { handleClick, handleHover } from "pixi/handleClick";
 import { createTilesContainer } from "pixi/interactiveTileFunctions";
 import type { LoadedSpriteSheet } from "pixi/load-spritesheet";
@@ -36,7 +37,7 @@ export function usePixi(
   eventTrigger: number,
   setMenuHelp: (message: string | null) => void,
   powerTargetMode: PowerTargetMode,
-  clearStrikeTarget: () => void,
+  cancelPowerTarget: () => void,
   refreshMatch: () => Promise<MatchWrapper | undefined>,
   reducedMotion: boolean,
 ) {
@@ -49,6 +50,7 @@ export function usePixi(
   const [inspectedId, setInspectedId] = useState<string | null>(null);
   const inspectionId = useRef<string | null>(null);
   const [hoveredTile, setHoveredTile] = useState<Position | null>(null);
+  const restoreMovement = useRef<(() => void) | null>(null);
   const selected = useRef<UnitWrapper | null>(null);
   const moveTiles = useRef<Map<Position, PathNode> | null>(null);
   const rangeMode = useRef<"attack" | "movement" | "vision">("movement");
@@ -63,7 +65,7 @@ export function usePixi(
     player,
     powerTargetMode,
     setMenuHelp,
-    clearStrikeTarget,
+    cancelPowerTarget,
     mutateAsync,
     refreshMatch,
     reducedMotion,
@@ -76,7 +78,7 @@ export function usePixi(
       player,
       powerTargetMode,
       setMenuHelp,
-      clearStrikeTarget,
+      cancelPowerTarget,
       mutateAsync,
       refreshMatch,
       reducedMotion,
@@ -102,6 +104,7 @@ export function usePixi(
     selected.current = null;
     moveTiles.current = null;
     path.current = null;
+    restoreMovement.current = null;
   }, []);
 
   const inspect = useCallback((snapshot: MatchWrapper, unitId: string | null) => {
@@ -145,6 +148,7 @@ export function usePixi(
 
       renderedMatch.current = latest;
       scene.map.reconcile(latest);
+      scene.updateFog(latest.visibleTiles);
       scene.units.reconcile(latest);
 
       if (inspectionId.current !== null) {
@@ -232,6 +236,52 @@ export function usePixi(
     [queue],
   );
 
+  const goBack = useCallback(() => {
+    const scene = sceneRef.current;
+
+    if (scene === null) {
+      return false;
+    }
+
+    if (queue.busy || inFlight.current) {
+      return true;
+    }
+
+    const state = current.current;
+
+    if (state.powerTargetMode !== null) {
+      state.cancelPowerTarget();
+      return true;
+    }
+
+    const menu = scene.menus.children.at(-1);
+
+    if (menu !== undefined && (menu.name !== "preAttackBox" || restoreMovement.current !== null)) {
+      state.setMenuHelp(null);
+
+      if (popMenu(scene.menus)) {
+        return true;
+      }
+
+      const restore = restoreMovement.current;
+
+      if (restore !== null) {
+        restore();
+      } else {
+        reset();
+      }
+
+      return true;
+    }
+
+    if (selected.current !== null) {
+      reset();
+      return true;
+    }
+
+    return false;
+  }, [queue, reset]);
+
   useEffect(() => {
     const host = pixiHostRef.current;
 
@@ -257,7 +307,7 @@ export function usePixi(
 
       if (state.powerTargetMode === "strike") {
         void sendAction({ type: "coPower", isSuper: false, target: position }).then(() => {
-          current.current.clearStrikeTarget();
+          current.current.cancelPowerTarget();
         });
         return;
       }
@@ -284,6 +334,7 @@ export function usePixi(
         sendAction,
         state.setMenuHelp,
         reset,
+        restoreMovement,
       );
     };
 
@@ -336,6 +387,12 @@ export function usePixi(
 
     function onContextMenu(event: MouseEvent) {
       event.preventDefault();
+
+      if (goBack()) {
+        return;
+      }
+
+      reset();
       const position = findTile(event);
       const snapshot = renderedMatch.current;
       const id = position === null ? null : (snapshot.getUnit(position)?.getRenderId() ?? null);
@@ -374,7 +431,7 @@ export function usePixi(
       sceneRef.current = null;
       app.destroy(true, { children: true, texture: false, baseTexture: false });
     };
-  }, [inspect, matchId, queue, reconcile, reset, sendAction]);
+  }, [goBack, inspect, matchId, queue, reconcile, reset, sendAction]);
 
   useLayoutEffect(() => {
     if (!queue.busy) {
@@ -396,6 +453,7 @@ export function usePixi(
     actionError: actionMutation.error?.message,
     dismissActionError: actionMutation.reset,
     resetControls: reset,
+    goBack,
     clearInspection,
     inspectedId,
     hoveredTile,

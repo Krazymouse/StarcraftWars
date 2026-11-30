@@ -58,6 +58,9 @@ export function starcraftViewForTeam(match: MatchWrapper, team: TeamWrapper): St
   return {
     ...starcraftBoardForTeam(match, team),
     revision: team.boardRevision,
+    visibleTiles: match.isFogOfWar()
+      ? match.map.data.tiles.flatMap((row, y) => row.map((_, x) => team.isPositionVisible([x, y])))
+      : undefined,
     status: match.status,
     turn: match.turn,
     players: match
@@ -90,7 +93,10 @@ export function diffStarcraftView(
   );
   const changedPlayers = changedRows(before.players, after.players, (player) => player.slot);
 
+  const visibilityChanged = !isDeepStrictEqual(before.visibleTiles, after.visibleTiles);
+
   if (
+    !visibilityChanged &&
     changedUnits.length === 0 &&
     removedUnitIds.length === 0 &&
     changedTiles.length === 0 &&
@@ -104,6 +110,7 @@ export function diffStarcraftView(
 
   return {
     revision: before.revision + 1,
+    ...(visibilityChanged ? { visibleTiles: after.visibleTiles } : {}),
     changedUnits,
     removedUnitIds,
     changedTiles,
