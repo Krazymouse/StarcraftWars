@@ -287,11 +287,6 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepa
               </span>
             </span>
             <div className={styles.turnControls}>
-              {inspectedUnit !== undefined && (
-                <button className={styles.command} type="button" onClick={clearInspection}>
-                  Clear inspection
-                </button>
-              )}
               <button
                 className={styles.command}
                 type="button"
@@ -385,10 +380,14 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepa
             {match.status === "playing" && " Hold all three until your team’s next turn."}
           </p>
         )}
+        {inspectedUnit !== undefined && (
+          <UnitInspection
+            unit={inspectedUnit}
+            spriteSheets={spriteSheets}
+            onClose={clearInspection}
+          />
+        )}
       </div>
-      {inspectedUnit !== undefined && (
-        <UnitInspection unit={inspectedUnit} spriteSheets={spriteSheets} />
-      )}
     </div>
   );
 }

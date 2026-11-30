@@ -41,9 +41,11 @@ const names: Record<string, string> = {
 export const UnitInspection = memo(function UnitInspection({
   unit,
   spriteSheets,
+  onClose,
 }: {
   unit: UnitWrapper;
   spriteSheets: LoadedSpriteSheet;
+  onClose: () => void;
 }) {
   const { player, match, data } = unit;
   const stats = unit.getStarcraftStats();
@@ -190,6 +192,14 @@ export const UnitInspection = memo(function UnitInspection({
           }}
         />
         <h2>{unit.properties.displayName}</h2>
+        <button
+          type="button"
+          className={styles.command}
+          onClick={onClose}
+          aria-label="Close inspection"
+        >
+          Close
+        </button>
       </div>
       <dl className={styles.stats}>
         {fields.map(([label, value]) => (

@@ -115,7 +115,8 @@ Target branch: vertical-slice. Upstream audited revision: 0c5f481c84adfd0b5ef51a
 
 ### Unit inspection and tile information
 
-- Right-click pins a visible unit’s details and potential firing range. The overlay uses shared pathfinding, effective range, ammunition, stationary-fire rules and supported targets. The selection follows the visible unit ID and clears when the unit disappears from the team’s view. Escape and Clear Inspection dismiss it.
+- Right-click pins a visible unit’s details and potential firing range. The overlay uses shared pathfinding, effective range, ammunition, stationary-fire rules and supported targets. The selection follows the visible unit ID and clears when the unit disappears from the team’s view. Escape and the panel’s Close button dismiss it.
+- The inspection panel opens to the right of the centered battlefield and overlays its right edge when space is tight. Opening or closing it preserves the canvas position, size and toolbar layout.
 - The passive side panel shows effective stats, status, weapons, abilities and known research. The compact hover HUD shows unit health, ammunition and energy, along with terrain defense, traversal, ownership, income and capture values. Visible opposing units include observed statistics, and research IDs remain available to their own team.
 - All 52 StarCraft tests passed with PostgreSQL integration enabled. Chromium verified enemy and friendly inspection, upgraded Zealot movement, capture points and capture rate on a Crystal, and dismissal with no gameplay action.
 
