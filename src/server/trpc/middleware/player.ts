@@ -14,14 +14,15 @@ export const withPlayerIdSchema = z.object<{
 export const developmentPlayerNamePrefix = "[dev]";
 
 const getLoggedInUserPlayers = (session: Session | null) => {
-  if (typeof session?.user?.name !== "string") {
+  const user = session?.user as (Session["user"] & { id?: string }) | undefined;
+  if (typeof user?.id !== "string") {
     return [];
   }
 
   return prisma.player.findMany({
     where: {
       user: {
-        name: session.user.name,
+        id: user.id,
       },
     },
   });
