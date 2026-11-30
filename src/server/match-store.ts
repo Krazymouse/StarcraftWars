@@ -1,5 +1,6 @@
 import type { Match, WWMap } from "@prisma/client";
 import { prisma } from "server/prisma/prisma-client";
+import { starcraftRuleset } from "shared/schemas/game-version";
 import { MatchWrapper } from "shared/wrappers/match";
 import { pageMatchIndex } from "./page-match-index";
 import { playerMatchIndex } from "./player-match-index";
@@ -54,7 +55,9 @@ export class MatchStore {
       rawMatch.leagueType,
       getChangeableTilesFromMap(rawMap),
       rawMatch.rules,
-      rawMatch.status,
+      rawMatch.status === "finished" && rawMatch.rules.ruleset === starcraftRuleset
+        ? "playing"
+        : rawMatch.status,
       rawMap,
       rawMatch.playerState,
       rawMap.predeployedUnits,
@@ -78,9 +81,10 @@ export class MatchStore {
 
     const rawMatches = await prisma.match.findMany({
       where: {
-        status: {
-          not: "finished",
-        },
+        OR: [
+          { status: { not: "finished" } },
+          { rules: { path: ["ruleset"], equals: starcraftRuleset } },
+        ],
       },
       include: {
         map: true,

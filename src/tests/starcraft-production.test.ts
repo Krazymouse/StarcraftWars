@@ -3,7 +3,10 @@ import { getUnitSpriteKey } from "frontend/components/match/unit-sprites";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { validateMainActionAndToEvent } from "shared/match-logic/events/action-to-event";
+import {
+  prepareStarcraftAction,
+  validateMainActionAndToEvent,
+} from "shared/match-logic/events/action-to-event";
 import { applyMainEventToMatch } from "shared/match-logic/events/apply-event-to-match";
 import { createMatchStartEvent } from "shared/match-logic/events/handlers/match-start";
 import { getBuildOptions } from "shared/match-logic/production";
@@ -261,12 +264,12 @@ void test("first-turn income and readiness can be replayed and built units can c
   );
   assert.throws(
     () =>
-      validateMainActionAndToEvent(match, {
+      prepareStarcraftAction(match, {
         type: "move",
         path: [[0, 0]],
         subAction: { type: "attack", defenderPosition: [1, 0] },
       }),
-    /unavailable/,
+    /Cannot attack that target/,
   );
   applyMainEventToMatch(match, validateMainActionAndToEvent(match, move));
   assert.equal(match.getUnit([0, 0]), undefined);

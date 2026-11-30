@@ -2,6 +2,7 @@ import { Container } from "pixi.js";
 import { calculateEngagementOutcome } from "shared/match-logic/calculate-damage";
 import { createPipeSeamUnitEquivalent } from "shared/match-logic/game-constants/base-damage";
 import type { Position } from "shared/schemas/position";
+import { getStarcraftForecast } from "shared/starcraft/combat";
 import type { MatchWrapper } from "shared/wrappers/match";
 import type { UnitWrapper } from "shared/wrappers/unit";
 import { tileConstructor } from "./sprite-constructor";
@@ -18,6 +19,18 @@ export const getBattleForecast = (
   attackingAtPosition: Position,
 ): BattleForecast => {
   let defender = match.getUnit(attackingAtPosition);
+
+  if (match.isStarcraft()) {
+    const forecast =
+      defender === undefined ? null : getStarcraftForecast(attacker, newUnitPosition, defender);
+    return (
+      forecast ?? {
+        attackerDamage: { min: 0, max: 0 },
+        defenderDamage: { min: 0, max: 0 },
+      }
+    );
+  }
+
   const isPipeSeamAttack = defender === undefined;
 
   if (!defender) {

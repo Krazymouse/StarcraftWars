@@ -1,0 +1,180 @@
+import { DispatchableError } from "shared/DispatchedError";
+import { applyPassTurnEvent } from "shared/match-logic/events/handlers/passTurn";
+import type { MoveAction } from "shared/schemas/action";
+import { getFinalPositionSafe } from "shared/schemas/position";
+import type {
+  AbilityEvent,
+  AttackEvent,
+  MoveEventWithoutSubEvent,
+  SubEvent,
+} from "shared/types/events";
+import type { MatchWrapper } from "shared/wrappers/match";
+import { getStarcraftCombatOutcome } from "./combat";
+import { canStarcraftCapture, getStarcraftCaptureRemaining } from "./logistics";
+
+export function prepareStarcraftSubEvent(
+  match: MatchWrapper,
+  move: MoveEventWithoutSubEvent,
+  action: MoveAction,
+): SubEvent {
+  const attacker = match.getUnitOrThrow(move.path[0]);
+  const destination = getFinalPositionSafe(move.path);
+  const { subAction } = action;
+
+  if (move.trap || subAction.type === "wait") {
+    return { type: "wait" };
+  }
+
+  if (move.starcraftJoin !== undefined) {
+    throw new DispatchableError("Joining uses the unit's action");
+  }
+
+  if (subAction.type === "ability" && canStarcraftCapture(attacker, destination)) {
+    const remaining = getStarcraftCaptureRemaining(attacker, destination);
+    const tile = match.getTile(destination);
+    const eliminatedSlot =
+      remaining === 0 && tile.type === "hq" && tile.playerSlot >= 0 ? tile.playerSlot : undefined;
+    return {
+      type: "ability",
+      starcraftCapture: { remaining, ...(eliminatedSlot === undefined ? {} : { eliminatedSlot }) },
+    };
+  }
+
+  if (subAction.type === "attack") {
+    if (match.map.isOutOfBounds(subAction.defenderPosition)) {
+      throw new DispatchableError("Cannot attack that target");
+    }
+
+    const defender = match.getUnit(subAction.defenderPosition);
+    const attackLuck = Math.floor(Math.random() * 10);
+    const counterLuck = Math.floor(Math.random() * 10);
+    const outcome =
+      defender === undefined
+        ? null
+        : getStarcraftCombatOutcome(attacker, destination, defender, attackLuck, counterLuck);
+
+    if (defender !== undefined && outcome !== null) {
+      const defenderHP = defender.getHP() - outcome.damage;
+      const attackerHP =
+        outcome.counterDamage === null ? undefined : attacker.getHP() - outcome.counterDamage;
+      const defeated = defenderHP === 0 ? defender : attackerHP === 0 ? attacker : undefined;
+      const eliminatedSlot =
+        defeated?.player.getUnits().length === 1 ? defeated.data.playerSlot : undefined;
+
+      return {
+        ...subAction,
+        defenderHP,
+        ...(attackerHP === undefined ? {} : { attackerHP }),
+        starcraft: {
+          attackLuck,
+          ...(attackerHP === undefined ? {} : { counterLuck }),
+          ...(eliminatedSlot === undefined ? {} : { eliminatedSlot }),
+        },
+      };
+    }
+
+    throw new DispatchableError("Cannot attack that target");
+  }
+
+  throw new DispatchableError("This StarCraft unit cannot perform that action");
+}
+
+export function applyStarcraftAttack(
+  match: MatchWrapper,
+  event: AttackEvent,
+  move: MoveEventWithoutSubEvent,
+) {
+  const attacker = match.getUnitOrThrow(getFinalPositionSafe(move.path));
+  const defender = match.getUnitOrThrow(event.defenderPosition);
+
+  attacker.useOneAmmo();
+  defender.setHp(event.defenderHP);
+
+  if (event.attackerHP !== undefined) {
+    defender.useOneAmmo();
+    attacker.setHp(event.attackerHP);
+  }
+
+  if (event.starcraft?.eliminatedSlot !== undefined) {
+    eliminateStarcraftPlayer(match, event.starcraft.eliminatedSlot, "routed");
+  }
+}
+
+export function applyStarcraftCapture(
+  match: MatchWrapper,
+  event: AbilityEvent,
+  move: MoveEventWithoutSubEvent,
+) {
+  const capture = event.starcraftCapture;
+  const position = getFinalPositionSafe(move.path);
+  const unit = match.getUnitOrThrow(position);
+
+  if (capture === undefined) {
+    throw new Error("Missing StarCraft capture outcome");
+  }
+
+  if (capture.remaining > 0) {
+    Object.assign(unit.data, { currentCapturePoints: capture.remaining });
+    return;
+  }
+
+  const tile = match.getTile(position);
+
+  if (!("playerSlot" in tile) || !("position" in tile)) {
+    throw new Error("Capture event requires a mutable property");
+  }
+
+  tile.playerSlot = unit.data.playerSlot;
+
+  if ("currentCapturePoints" in unit.data) {
+    delete unit.data.currentCapturePoints;
+  }
+
+  if (capture.eliminatedSlot !== undefined) {
+    eliminateStarcraftPlayer(match, capture.eliminatedSlot, "captured");
+  } else if (match.isFogOfWar()) {
+    match.refreshStarcraftVision();
+  }
+}
+
+export function isStarcraftFinalElimination(match: MatchWrapper, slot: number): boolean {
+  return (
+    match.teams.filter((team) =>
+      team.players.some(({ data }) => data.slot !== slot && data.status === "alive"),
+    ).length <= 1
+  );
+}
+
+function eliminateStarcraftPlayer(
+  match: MatchWrapper,
+  slot: number,
+  reason: "routed" | "captured",
+) {
+  const player = match.getPlayerBySlot(slot);
+
+  if (player === undefined) {
+    throw new Error("Elimination event requires a player");
+  }
+
+  player.data.status = reason;
+
+  for (const unit of player.getUnits()) {
+    unit.remove();
+  }
+
+  for (const tile of match.changeableTiles) {
+    if ("playerSlot" in tile && tile.playerSlot === slot) {
+      tile.playerSlot = -1;
+    }
+  }
+
+  if (match.isFogOfWar()) {
+    match.refreshStarcraftVision();
+  }
+
+  if (isStarcraftFinalElimination(match, slot)) {
+    match.status = "finished";
+  } else if (player.data.hasCurrentTurn === true) {
+    applyPassTurnEvent(match, { type: "passTurn", turns: [{ newWeather: null }] });
+  }
+}

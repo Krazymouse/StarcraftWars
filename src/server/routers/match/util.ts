@@ -26,9 +26,7 @@ export const matchToFrontend = (match: MatchWrapper) => ({
   ...(match.rules.ruleset === undefined ? {} : { ruleset: match.rules.ruleset }),
   players: match
     .getAllPlayers()
-    .map((player) =>
-      match.isStarcraft() && match.isFogOfWar() ? redactStarcraftPlayer(player.data) : player.data,
-    ),
+    .map((player) => (match.isStarcraft() ? redactStarcraftPlayer(player.data) : player.data)),
   state: match.status,
   turn: match.turn,
 });

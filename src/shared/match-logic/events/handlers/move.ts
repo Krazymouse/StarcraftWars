@@ -9,6 +9,7 @@ import {
 } from "shared/schemas/position";
 import type { UnitWithVisibleStats } from "shared/schemas/unit";
 import type { MoveEventWithoutSubEvent, MoveEventWithSubEvent } from "shared/types/events";
+import { canStarcraftJoin, getStarcraftJoin } from "shared/starcraft/logistics";
 import type { MatchWrapper } from "shared/wrappers/match";
 import type { UnitWrapper } from "../../../wrappers/unit";
 
@@ -158,7 +159,9 @@ function validateStarcraftMove(unit: UnitWrapper, path: Path): MoveEventWithoutS
   }
 
   if (lastOpenStep !== path.length - 1) {
-    throw new DispatchableError("Movement must end on an empty tile");
+    const destination = match.getUnitOrThrow(getFinalPositionSafe(path));
+    throwIfCantMoveIntoUnit(unit, destination);
+    return { type: "move", path, trap: false, starcraftJoin: getStarcraftJoin(unit, destination) };
   }
 
   return { type: "move", path, trap: false };
@@ -166,7 +169,11 @@ function validateStarcraftMove(unit: UnitWrapper, path: Path): MoveEventWithoutS
 
 export const throwIfCantMoveIntoUnit = (unit: UnitWrapper, unitInPosition: UnitWrapper) => {
   if (unit.match.isStarcraft()) {
-    throw new DispatchableError("Movement must end on an empty tile");
+    if (!canStarcraftJoin(unit, unitInPosition)) {
+      throw new DispatchableError("Joining requires your own damaged unit of the same type");
+    }
+
+    return;
   }
 
   if (unitInPosition.data.type === unit.data.type) {
@@ -326,7 +333,27 @@ export const applyMoveEvent = (match: MatchWrapper, event: MoveEventWithoutSubEv
     const unit = match.getUnitOrThrow(event.path[0]);
     unit.data.isReady = false;
 
-    if (event.path.length > 1) {
+    if (event.starcraftJoin !== undefined) {
+      const destination = match.getUnitOrThrow(getFinalPositionSafe(event.path));
+      const { hp, ammo, energy, refund } = event.starcraftJoin;
+      destination.setHp(hp);
+      destination.data.isReady = false;
+
+      if (ammo !== null) {
+        destination.setAmmo(ammo);
+      }
+
+      if (energy !== null && destination.data.stats !== "hidden") {
+        Object.assign(destination.data.stats, { energy });
+      }
+
+      unit.player.data.funds += refund;
+      unit.remove();
+    } else if (event.path.length > 1) {
+      if ("currentCapturePoints" in unit.data) {
+        delete unit.data.currentCapturePoints;
+      }
+
       const vision = unit.player.team.vision;
       vision?.removeUnitVision(unit);
       unit.data.position = getFinalPositionSafe(event.path);

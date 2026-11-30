@@ -1,9 +1,10 @@
 import type { WWUnit } from "shared/schemas/unit";
 import type { PlayerInMatch } from "shared/types/server-match-state";
-import type { Position } from "../schemas/position";
+import { getDistance, type Position } from "../schemas/position";
+import type { UnitWrapper } from "./unit";
 import type { MatchWrapper } from "./match";
 import { PlayerInMatchWrapper } from "./player-in-match";
-import { Vision } from "./vision";
+import { getUnitVisionRange, Vision } from "./vision";
 
 export class TeamWrapper {
   public players: PlayerInMatchWrapper[];
@@ -53,6 +54,10 @@ export class TeamWrapper {
       return false; //no unit in specified position
     }
 
+    if (this.match.isStarcraft()) {
+      return this.canSeeStarcraftUnit(unit);
+    }
+
     if (playerSlots.includes(unit.player.data.slot)) {
       return true; // own unit
     }
@@ -69,7 +74,55 @@ export class TeamWrapper {
     return this.isPositionVisible(unit.data.position);
   }
 
+  canSeeStarcraftUnit(
+    target: UnitWrapper,
+    movingUnit?: UnitWrapper,
+    destination?: Position,
+  ): boolean {
+    if (target.player.team === this) {
+      return true;
+    }
+
+    const targetPosition =
+      target === movingUnit && destination !== undefined ? destination : target.data.position;
+    const nearby = this.getUnits().some((unit) => {
+      const position =
+        unit === movingUnit && destination !== undefined ? destination : unit.data.position;
+      return getDistance(position, targetPosition) === 1;
+    });
+
+    if (target.isStarcraftCloaked()) {
+      return nearby;
+    }
+
+    if (!this.match.isFogOfWar()) {
+      return true;
+    }
+
+    const tile = this.match.getTile(targetPosition);
+
+    if ("playerSlot" in tile && this.players.some((player) => player.owns(tile))) {
+      return true;
+    }
+
+    if (tile.type === "forest") {
+      return nearby;
+    }
+
+    return this.getUnits().some((unit) => {
+      const position =
+        unit === movingUnit && destination !== undefined ? destination : unit.data.position;
+      return getDistance(position, targetPosition) <= getUnitVisionRange(unit, position);
+    });
+  }
+
   getEnemyUnitsInVision() {
+    if (this.match.isStarcraft()) {
+      return this.getEnemyUnits()
+        .filter((unit) => this.canSeeStarcraftUnit(unit))
+        .map((unit) => unit.data);
+    }
+
     const playerSlots = this.players.map((player) => player.data.slot);
 
     return this.getEnemyUnits()

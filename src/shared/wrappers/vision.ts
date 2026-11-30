@@ -4,17 +4,19 @@ import type { Position } from "shared/schemas/position";
 import type { TeamWrapper } from "./team";
 import type { UnitWrapper } from "./unit";
 
-const getUnitVisionRange = (unit: UnitWrapper) => {
+export const getUnitVisionRange = (unit: UnitWrapper, position = unit.data.position) => {
   const properties = unitPropertiesMap[unit.data.type];
 
   if ("ruleset" in properties) {
-    const onMountain = properties.movementType === "infantry" && unit.getTile().type === "mountain";
+    const onMountain =
+      properties.movementType === "infantry" && unit.match.getTile(position).type === "mountain";
     return properties.vision + (onMountain ? infantryMountainVisionBonus : 0);
   }
 
   const { vision: baseVision } = properties;
 
-  const hasMountainBonus = unit.isInfantryOrMech() && unit.getTile().type === "mountain";
+  const hasMountainBonus =
+    unit.isInfantryOrMech() && unit.match.getTile(position).type === "mountain";
 
   const modifiedVision = unit.player.getHook("vision")?.(baseVision);
 
@@ -116,7 +118,7 @@ export class Vision {
         // if not next to forest or reef and sonja power not active, skip
         if (
           (matchMap.data.tiles[pos[1]][pos[0]].type === "forest" ||
-            matchMap.data.tiles[pos[1]][pos[0]].type === "reef") &&
+            (!unit.match.isStarcraft() && matchMap.data.tiles[pos[1]][pos[0]].type === "reef")) &&
           !activeSonjaPower &&
           Math.abs(i) + Math.abs(j) > 1
         ) {

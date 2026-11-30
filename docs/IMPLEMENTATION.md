@@ -11,7 +11,8 @@ Target branch: vertical-slice. Upstream audited revision: 0c5f481c84adfd0b5ef51a
 - [x] M0 baseline setup and verification.
 - [x] M1 canonical rules data and regression tests.
 - [x] M2 StarCraft match setup, state, and production.
-- [ ] M3–M7 combat, abilities, objectives, and full playtesting.
+- [x] M3 conventional combat, logistics, capture, and basic victory.
+- [ ] M4–M7 research, abilities, powers, crystals, and full playtesting.
 
 ## M0 — Establish baseline
 
@@ -41,9 +42,13 @@ Target branch: vertical-slice. Upstream audited revision: 0c5f481c84adfd0b5ef51a
 
 ## M3 — Economy, movement and conventional combat
 
-Implement income, terrain movement, capture flags, mountain vision, air terrain-defense exclusion, owned-property healing and ammo resupply, energy-independent movement, joining and victory basics. Use effective stats in wrappers, pathfinding and action menus.
-Inspect base-damage.ts, calculate-damage.ts, available-sub-actions.ts and action-to-event.ts. Decouple attack range from stationary/mobile classification. Apply approved matrix, range, defense cap, luck, remaining-HP counterattacks, ammo checks and consumption. Use deterministic integer arithmetic and recorded RNG outcomes; document provisional rounding and formula choices. Generalize cloak adjacency for air and ground, including fog disabled. Remove fuel exhaustion for StarCraft units.
-Acceptance: legal mobile ranged attacks; stationary Siege Tank cannot move and attack but may counter at range 2–5; correct air/ground matchup prohibitions; no attack with empty finite ammo; cap and minimum damage; capture, property income/repair, terrain, visibility and joins. Test both client action availability and server rejection.
+- The StarCraft client and server share the weapon matrix, Manhattan range checks, ammo rules, and visibility checks. Mobile ranged units can move and attack. Siege Tanks initiate attacks while stationary and counter at range 2–5. The server validates the full move and action before storing and applying it.
+- Infantry gain two vision on mountains. Forest concealment applies with fog enabled. Cloaked units, including Observers, require orthogonal adjacency from an opposing unit in either fog setting. Attacks require a currently visible target that stays visible from the chosen destination. A concealed obstacle can interrupt a movement path. Fog snapshots show unseen property ownership as unknown and refresh when a team's visible board changes.
+- Capture takes 20 points and uses displayed HP. Moving off a property clears progress. Owned properties restore up to 20 internal HP and refill eligible finite ammo. Ground units repair on ground properties and aircraft on Airports. Movement and repair leave energy unchanged.
+- Joining spends the action for both units. Same-owner units of the same type can join a destination below full displayed HP. The destination keeps its capture progress and receives capped HP and ammo. Capturing an enemy HQ or destroying a player's last fielded unit eliminates that player. Remaining properties become neutral. A match ends when one team remains, and a finished match can be reconstructed from ordered events. Crystal victory follows in M6.
+- **Provisional defaults.** Draw uniform integer luck from 0 through 9 for each shot. Add luck after applying the attack modifier to base damage, scale by displayed attacker HP, and apply the remaining-defense multiplier. Terrain adds its stars times displayed defender HP to base defense, with an effective cap of 190%. Air excludes terrain. Floor conventional damage to internal HP, with a minimum of one per legal hit. Counters use remaining HP and can return fire through ordinary fog. A cloaked attacker still needs to be revealed for a counter. Attacks and counters record actual luck and HP outcomes. Repair charges round up for HP actually restored and skip if funds cannot cover the full repair. Repairs resolve in unit order. Excess displayed HP refunds and precise-HP-weighted join energy round down.
+- M2 StarCraft saves retain the same JSON ruleset and replay with their original build, wait, and pass events. Combat, capture and joining persist their outcomes in optional event fields. Advance Wars continues using its own handlers.
+- Regression tests cover rules, client menus, server validation, and replay through a finished match. Chromium verified a moved ranged attack with its forecast and a two-turn capture. Both actions were checked against the recorded Prisma events.
 
 ## M4 — Research and effective stats
 

@@ -31,6 +31,14 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch }: Pro
   const isPlayerTurn =
     match.status === "playing" && match.getCurrentTurnPlayer().data.id === player.data.id;
 
+  const turnLabel =
+    match.isStarcraft() && match.status === "finished"
+      ? player.team.players.some(({ data }) => data.status === "alive")
+        ? "Victory"
+        : "Defeat"
+      : isPlayerTurn
+        ? "Pass Turn"
+        : "Not your turn";
   const { pixiHostRef, actionError } = usePixi(match, spriteSheets, player, eventTrigger);
 
   const passTurnMutation = trpc.action.send.useMutation();
@@ -109,7 +117,7 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch }: Pro
           })
         }
       >
-        {isPlayerTurn ? "Pass Turn" : "Not your turn"}
+        {turnLabel}
       </button>
       {errorMessage !== undefined && <p role="alert">{errorMessage}</p>}
       <div ref={pixiHostRef} />

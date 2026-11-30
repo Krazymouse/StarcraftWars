@@ -3,6 +3,7 @@ import { clamp } from "shared/math-utils";
 import type { Position } from "shared/schemas/position";
 import { getNeighbourPositions, isSamePosition } from "shared/schemas/position";
 import type { UnitType, WWUnit } from "shared/schemas/unit";
+import { abilities } from "shared/starcraft/abilities";
 import { getStarcraftMovementCost } from "shared/starcraft/map-tiles";
 import { getBaseMovementCost } from "../match-logic/movement-cost";
 import { getWeatherSpecialMovement } from "../match-logic/weather";
@@ -268,6 +269,13 @@ export class UnitWrapper<
     maximumAttackRange = Math.max(range[0], maximumAttackRange);
 
     return { minRange: range[0], maxRange: maximumAttackRange };
+  }
+
+  isStarcraftCloaked() {
+    return (
+      this.data.type === abilities.permanentCloak.unit ||
+      ("hidden" in this.data && this.data.hidden === true)
+    );
   }
 
   isInfantryOrMech(): this is UnitWrapper<"infantry" | "mech"> {

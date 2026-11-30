@@ -5,6 +5,7 @@ import { serializeMatchMutation } from "server/match-mutations";
 import { prisma } from "server/prisma/prisma-client";
 import { DispatchableError } from "shared/DispatchedError";
 import {
+  prepareStarcraftAction,
   validateMainActionAndToEvent,
   validateSubActionAndToEvent,
 } from "shared/match-logic/events/action-to-event";
@@ -12,7 +13,7 @@ import {
   applyMainEventToMatch,
   applySubEventToMatch,
 } from "shared/match-logic/events/apply-event-to-match";
-import { mainActionSchema, type MainAction } from "shared/schemas/action";
+import { mainActionSchema } from "shared/schemas/action";
 import { getFinalPositionSafe } from "shared/schemas/position";
 import type {
   Emittable,
@@ -21,11 +22,13 @@ import type {
   MainEventWithSubEvents,
   SubEvent,
 } from "shared/types/events";
+import { isStarcraftFinalElimination } from "shared/starcraft/actions";
 import type { MatchWrapper } from "shared/wrappers/match";
 import { mainEventToEmittables } from "../../shared/match-logic/events/event-to-emittable";
 import { updateMoveVision } from "../../shared/match-logic/events/handlers/move";
 import { fillDiscoveredUnitsAndProperties } from "../../shared/match-logic/events/vision-update";
 import { matchBaseProcedure, playerInMatchBaseProcedure, router } from "../trpc/trpc-setup";
+import { starcraftBoardForTeam } from "./match/starcraft-view";
 
 const attachSubEvent = (
   mainEventWithoutSubEvent: MainEventsWithoutSubEvents,
@@ -55,47 +58,56 @@ function emitActionEvents(match: MatchWrapper, events: (EmittableEvent | undefin
   }
 }
 
-async function persistProductionAction(match: MatchWrapper, action: MainEventsWithoutSubEvents) {
-  const event = attachSubEvent(action, { type: "wait" });
-  const moveObservers =
-    event.type === "move"
-      ? match.teams.filter((team) => team.canSeeUnitAtPosition(event.path[0]))
-      : [];
+async function persistStarcraftAction(match: MatchWrapper, event: MainEventWithSubEvents) {
+  const subEvent = event.type === "move" ? event.subEvent : undefined;
+  const eliminatedSlot =
+    subEvent?.type === "attack"
+      ? subEvent.starcraft?.eliminatedSlot
+      : subEvent?.type === "ability"
+        ? subEvent.starcraftCapture?.eliminatedSlot
+        : undefined;
+  const endsMatch =
+    eliminatedSlot !== undefined && isStarcraftFinalElimination(match, eliminatedSlot);
+  const visibleBefore = match.teams.map((team) =>
+    JSON.stringify(starcraftBoardForTeam(match, team)),
+  );
 
-  // These actions are fully validated before saving. Publish only after the event is durable.
-  await prisma.event.create({ data: { matchId: match.id, content: event } });
-  applyMainEventToMatch(match, event);
+  const saveEvent = prisma.event.create({ data: { matchId: match.id, content: event } });
 
-  if (!match.isStarcraft()) {
-    const events = mainEventToEmittables(match, event);
-    fillDiscoveredUnitsAndProperties(match, events);
-    emitActionEvents(match, events);
-    return;
+  if (endsMatch) {
+    await prisma.$transaction([
+      saveEvent,
+      prisma.match.update({ where: { id: match.id }, data: { status: "finished" } }),
+    ]);
+  } else {
+    await saveEvent;
   }
 
-  for (const team of match.teams) {
-    const seesAction =
-      event.type === "passTurn" ||
-      (event.type === "build" && team.canSeeUnitAtPosition(event.position)) ||
-      (event.type === "move" &&
-        (moveObservers.includes(team) ||
-          team.canSeeUnitAtPosition(getFinalPositionSafe(event.path))));
+  applyMainEventToMatch(match, event);
 
-    if (seesAction) {
+  if (event.type === "move") {
+    applySubEventToMatch(match, event);
+  }
+
+  match.teams.forEach((team, index) => {
+    if (
+      event.type === "passTurn" ||
+      eliminatedSlot !== undefined ||
+      visibleBefore[index] !== JSON.stringify(starcraftBoardForTeam(match, team))
+    ) {
       for (const player of team.players) {
         emit(player.data.id, { matchId: match.id, type: "starcraft-state-changed" });
       }
     }
 
-    // StarCraft clients refetch their permitted snapshot on notification.
     team.vision?.getDiscoveredPositionsAndClear();
     team.vision?.getUndiscoveredPositionsAndClear();
-  }
+  });
 }
 
-function validateAction(match: MatchWrapper, input: MainAction) {
+function validateAction<T>(validate: () => T): T {
   try {
-    return validateMainActionAndToEvent(match, input);
+    return validate();
   } catch (error) {
     if (error instanceof DispatchableError) {
       throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
@@ -120,10 +132,24 @@ export const actionRouter = router({
           throw new TRPCError({ code: "FORBIDDEN", message: "It's not your turn" });
         }
 
-        const mainEventWithoutSubEvent = validateAction(match, input);
+        if (match.isStarcraft()) {
+          const event = validateAction(() => prepareStarcraftAction(match, input));
+          await persistStarcraftAction(match, event);
+          return;
+        }
 
-        if (match.isStarcraft() || mainEventWithoutSubEvent.type === "build") {
-          await persistProductionAction(match, mainEventWithoutSubEvent);
+        const mainEventWithoutSubEvent = validateAction(() =>
+          validateMainActionAndToEvent(match, input),
+        );
+
+        if (mainEventWithoutSubEvent.type === "build") {
+          await prisma.event.create({
+            data: { matchId: match.id, content: mainEventWithoutSubEvent },
+          });
+          applyMainEventToMatch(match, mainEventWithoutSubEvent);
+          const events = mainEventToEmittables(match, mainEventWithoutSubEvent);
+          fillDiscoveredUnitsAndProperties(match, events);
+          emitActionEvents(match, events);
           return;
         }
         /**

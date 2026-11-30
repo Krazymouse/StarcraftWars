@@ -6,7 +6,7 @@ import { starcraftRuleset, type GameVersion } from "shared/schemas/game-version"
 import type { Tile } from "shared/schemas/tile";
 import type { UnitWithVisibleStats } from "shared/schemas/unit";
 import { commanders, powerMeterRules } from "shared/starcraft/commanders";
-import { givesStarcraftIncome } from "shared/starcraft/map-tiles";
+import { getStarcraftProperty } from "shared/starcraft/map-tiles";
 import type { ChangeableTile, PlayerInMatch } from "shared/types/server-match-state";
 import { versionPropertiesMap } from "../match-logic/game-constants/version-properties";
 import type { MatchWrapper } from "./match";
@@ -169,7 +169,8 @@ export class PlayerInMatchWrapper {
     if (this.match.isStarcraft()) {
       return (
         this.match.changeableTiles.filter(
-          (tile) => "playerSlot" in tile && this.owns(tile) && givesStarcraftIncome(tile.type),
+          (tile) =>
+            "playerSlot" in tile && this.owns(tile) && getStarcraftProperty(tile.type).income > 0,
         ).length * this.match.rules.fundsPerProperty
       );
     }

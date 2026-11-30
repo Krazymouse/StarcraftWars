@@ -18,8 +18,8 @@ const propertyByTile = {
   commtower: "communicationsTower",
 } as const satisfies Record<PropertyTileType, keyof typeof properties>;
 
-export function givesStarcraftIncome(type: PropertyTileType): boolean {
-  return properties[propertyByTile[type]].income > 0;
+export function getStarcraftProperty(type: PropertyTileType) {
+  return properties[propertyByTile[type]];
 }
 
 const terrainByTile = {
@@ -47,4 +47,8 @@ const terrainByTile = {
 
 export function getStarcraftMovementCost(movement: MovementType, tile: TileType): number | null {
   return terrains[terrainByTile[tile]].movement[movement];
+}
+
+export function getStarcraftDefenseStars(tile: TileType): number {
+  return terrains[terrainByTile[tile]].defenseStars;
 }

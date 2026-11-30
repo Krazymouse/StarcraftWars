@@ -1,6 +1,7 @@
 import type { DisplayObject } from "pixi.js";
 import { BitmapText, Container, Sprite, Texture } from "pixi.js";
 import { type MutableRefObject } from "react";
+import { canStarcraftAttack } from "shared/starcraft/combat";
 import type { MainAction } from "shared/schemas/action";
 import { /*baseTileSize,*/ renderedTileSize } from "../components/client-only/MatchRenderer";
 import type { Position } from "../shared/schemas/position";
@@ -28,11 +29,21 @@ export function renderAttackTiles(
   const attackTileContainer = new Container();
   attackTileContainer.name = "preAttackBox";
 
-  if (match.isStarcraft() || currentUnitClickedRef.current === null) {
+  if (currentUnitClickedRef.current === null) {
     return attackTileContainer;
   }
 
-  const attackTiles = getAttackTargetTiles(match, currentUnitClickedRef.current, attackingPosition);
+  const selected = currentUnitClickedRef.current;
+  const starcraftOrigin = attackingPosition ?? selected.data.position;
+  const starcraftPath =
+    attackingPosition === undefined
+      ? [selected.data.position]
+      : [...(pathRef.current ?? [selected.data.position])];
+  const attackTiles = match.isStarcraft()
+    ? match.units
+        .filter((defender) => canStarcraftAttack(selected, starcraftOrigin, defender))
+        .map((defender) => defender.data.position)
+    : getAttackTargetTiles(match, selected, attackingPosition);
 
   attackTiles.forEach((pos) => {
     const attackTile = tileConstructor(pos, "#be1919");
@@ -46,11 +57,9 @@ export function renderAttackTiles(
       const unit2 = match.getUnit(pos);
 
       if (unit1 !== null && unit2 !== undefined) {
-        console.log("PATHREF:", pathRef, pathRef.current);
-        const attackingPos =
-          pathRef.current !== null
-            ? pathRef.current[pathRef.current.length - 1]
-            : unit1.data.position;
+        const attackingPos = match.isStarcraft()
+          ? starcraftOrigin
+          : (pathRef.current?.at(-1) ?? unit1.data.position);
         attackTileContainer.addChild(renderProbabilities(unit1, unit2, attackingPos));
 
         if (unit1?.isIndirect() === true) {
@@ -68,12 +77,11 @@ export function renderAttackTiles(
     attackTile.on("pointerdown", () => {
       if (currentUnitClickedRef.current !== null) {
         //unit will not move if path is null (= not moving) or if it's indirect
-        const path =
-          pathRef.current && !currentUnitClickedRef.current.isIndirect()
+        const path = match.isStarcraft()
+          ? starcraftPath
+          : pathRef.current && !currentUnitClickedRef.current.isIndirect()
             ? pathRef.current
             : [currentUnitClickedRef.current.data.position];
-
-        console.log("sending action:", pos, path);
         void sendAction({
           type: "move",
           subAction: {

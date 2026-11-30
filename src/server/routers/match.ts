@@ -26,6 +26,7 @@ import {
   router,
 } from "../trpc/trpc-setup";
 import { createMatchProcedure } from "./match/create";
+import { starcraftBoardForTeam } from "./match/starcraft-view";
 import {
   getMatchMember,
   matchToFrontend,
@@ -63,25 +64,28 @@ export const matchRouter = router({
 
   full: matchBaseProcedure.query(({ ctx: { match, currentPlayer } }) => {
     const team = match.isStarcraft() ? getMatchMember(match, currentPlayer.id).team : undefined;
-    const obscured = team !== undefined && match.isFogOfWar();
+
+    const board =
+      team === undefined
+        ? { changeableTiles: match.changeableTiles, units: match.units.map((unit) => unit.data) }
+        : starcraftBoardForTeam(match, team);
 
     return {
       id: match.id,
       leagueType: match.leagueType,
-      changeableTiles: match.changeableTiles,
+      ...board,
       currentWeather: match.getCurrentWeather(),
       map: match.map.data,
       players: match
         .getAllPlayers()
         .map((player) =>
-          obscured && player.team !== team ? redactStarcraftPlayer(player.data) : player.data,
+          team !== undefined && player.team !== team
+            ? redactStarcraftPlayer(player.data)
+            : player.data,
         ),
       rules: match.rules,
       status: match.status,
       turn: match.turn,
-      units: obscured
-        ? [...team.getUnits().map((unit) => unit.data), ...team.getEnemyUnitsInVision()]
-        : match.units.map((unit) => unit.data),
     };
   }),
 

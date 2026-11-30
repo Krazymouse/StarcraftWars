@@ -12,6 +12,8 @@ import {
   isSamePosition,
   type Position,
 } from "shared/schemas/position";
+import { canStarcraftAttack } from "shared/starcraft/combat";
+import { canStarcraftCapture, canStarcraftJoin } from "shared/starcraft/logistics";
 import type { MatchWrapper } from "shared/wrappers/match";
 import type { PlayerInMatchWrapper } from "shared/wrappers/player-in-match";
 import type { UnitWrapper } from "shared/wrappers/unit";
@@ -46,10 +48,32 @@ export const getAvailableSubActions = (
 
   if (match.isStarcraft()) {
     if (
-      match.getUnit(newPosition) === undefined ||
-      isSamePosition(newPosition, unit.data.position)
+      match.status !== "playing" ||
+      !unit.data.isReady ||
+      !player.owns(unit) ||
+      player.data.hasCurrentTurn !== true
     ) {
-      menuOptions.set(AvailableSubActions.Wait, { type: "wait" });
+      return menuOptions;
+    }
+
+    const occupant = match.getUnit(newPosition);
+
+    if (occupant !== undefined && occupant !== unit) {
+      if (canStarcraftJoin(unit, occupant)) {
+        menuOptions.set(AvailableSubActions.Join, { type: "wait" });
+      }
+
+      return menuOptions;
+    }
+
+    menuOptions.set(AvailableSubActions.Wait, { type: "wait" });
+
+    if (canStarcraftCapture(unit, newPosition)) {
+      menuOptions.set(AvailableSubActions.Capture, { type: "ability" });
+    }
+
+    if (match.units.some((defender) => canStarcraftAttack(unit, newPosition, defender))) {
+      menuOptions.set(AvailableSubActions.Attack, undefined);
     }
 
     return menuOptions;

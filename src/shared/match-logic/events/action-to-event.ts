@@ -1,7 +1,12 @@
 import { DispatchableError } from "shared/DispatchedError";
 import type { MainAction, MoveAction } from "shared/schemas/action";
 import { getFinalPositionSafe } from "shared/schemas/position";
-import type { MainEventsWithoutSubEvents, SubEvent } from "shared/types/events";
+import { prepareStarcraftSubEvent } from "shared/starcraft/actions";
+import type {
+  MainEventsWithoutSubEvents,
+  MainEventWithSubEvents,
+  SubEvent,
+} from "shared/types/events";
 import type { MatchWrapper } from "shared/wrappers/match";
 import { abilityActionToEvent } from "./handlers/ability";
 import { attackActionToEvent } from "./handlers/attack/attackActionToEvent";
@@ -23,9 +28,9 @@ export const validateMainActionAndToEvent = (
     match.isStarcraft() &&
     action.type !== "build" &&
     action.type !== "passTurn" &&
-    !(action.type === "move" && action.subAction.type === "wait")
+    !(action.type === "move" && ["wait", "attack", "ability"].includes(action.subAction.type))
   ) {
-    throw new DispatchableError("This action is unavailable in the StarCraft production slice");
+    throw new DispatchableError("This action is unavailable for StarCraft");
   }
 
   switch (action.type) {
@@ -75,3 +80,20 @@ export const validateSubActionAndToEvent = (
       return { type: "wait" };
   }
 };
+
+export function prepareStarcraftAction(
+  match: MatchWrapper,
+  action: MainAction,
+): MainEventWithSubEvents {
+  const event = validateMainActionAndToEvent(match, action);
+
+  if (event.type !== "move") {
+    return event;
+  }
+
+  if (action.type !== "move") {
+    throw new Error("Move event requires a move action");
+  }
+
+  return { ...event, subEvent: prepareStarcraftSubEvent(match, event, action) };
+}

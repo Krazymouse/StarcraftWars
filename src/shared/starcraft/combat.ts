@@ -1,0 +1,153 @@
+import { getDistance, isSamePosition, type Position } from "shared/schemas/position";
+import type { UnitWrapper } from "shared/wrappers/unit";
+import { getBaseDamage } from "./damage-matrix";
+import { getStarcraftDefenseStars } from "./map-tiles";
+import { isStarcraftUnitId, unitBaseAttack, units } from "./unit-registry";
+
+function weaponDamage(
+  attacker: UnitWrapper,
+  defender: UnitWrapper,
+  distance: number,
+  moved: boolean,
+): number | null {
+  const attackerId = attacker.data.type;
+  const defenderId = defender.data.type;
+
+  if (
+    !isStarcraftUnitId(attackerId) ||
+    !isStarcraftUnitId(defenderId) ||
+    attacker.getAmmo() === 0
+  ) {
+    return null;
+  }
+
+  const range = attacker.getAttackRange();
+
+  if (
+    range === undefined ||
+    distance < range.minRange ||
+    distance > range.maxRange ||
+    (moved && !units[attackerId].mobileAttack)
+  ) {
+    return null;
+  }
+
+  return getBaseDamage(attackerId, defenderId);
+}
+
+function openingDamage(attacker: UnitWrapper, from: Position, defender: UnitWrapper) {
+  if (attacker.player.team === defender.player.team) {
+    return null;
+  }
+
+  const base = weaponDamage(
+    attacker,
+    defender,
+    getDistance(from, defender.data.position),
+    !isSamePosition(attacker.data.position, from),
+  );
+
+  if (
+    base === null ||
+    !attacker.player.team.canSeeStarcraftUnit(defender) ||
+    !attacker.player.team.canSeeStarcraftUnit(defender, attacker, from)
+  ) {
+    return null;
+  }
+
+  return base;
+}
+
+export function canStarcraftAttack(attacker: UnitWrapper, from: Position, defender: UnitWrapper) {
+  return openingDamage(attacker, from, defender) !== null;
+}
+
+/** HP and damage are internal 0–100 values. Luck is in percentage points. */
+export function starcraftDamage(
+  base: number,
+  attackerHP: number,
+  defenderHP: number,
+  defense: number,
+  stars: number,
+  luck: number,
+): number {
+  const effectiveDefense = Math.min(190, defense + stars * Math.ceil(defenderHP / 10));
+  return Math.max(
+    1,
+    Math.floor(
+      ((base * unitBaseAttack + luck * 100) *
+        Math.ceil(attackerHP / 10) *
+        (200 - effectiveDefense)) /
+        100000,
+    ),
+  );
+}
+
+function hit(
+  base: number,
+  attackerHP: number,
+  defender: UnitWrapper,
+  defenderPosition: Position,
+  luck: number,
+) {
+  const id = defender.data.type;
+
+  if (!isStarcraftUnitId(id)) {
+    throw new Error("StarCraft combat requires a StarCraft defender");
+  }
+
+  const unit = units[id];
+  const stars =
+    unit.movementType === "air"
+      ? 0
+      : getStarcraftDefenseStars(defender.match.getTile(defenderPosition).type);
+  return Math.min(
+    defender.getHP(),
+    starcraftDamage(base, attackerHP, defender.getHP(), unit.defense, stars, luck),
+  );
+}
+
+export function getStarcraftCombatOutcome(
+  attacker: UnitWrapper,
+  from: Position,
+  defender: UnitWrapper,
+  attackLuck: number,
+  counterLuck: number,
+) {
+  const distance = getDistance(from, defender.data.position);
+  const base = openingDamage(attacker, from, defender);
+
+  if (base === null) {
+    return null;
+  }
+
+  const damage = hit(base, attacker.getHP(), defender, defender.data.position, attackLuck);
+  const remainingHP = defender.getHP() - damage;
+  const counterBase = weaponDamage(defender, attacker, distance, false);
+  const counterDamage =
+    remainingHP > 0 &&
+    counterBase !== null &&
+    (!attacker.isStarcraftCloaked() ||
+      defender.player.team.canSeeStarcraftUnit(attacker, attacker, from))
+      ? hit(counterBase, remainingHP, attacker, from, counterLuck)
+      : null;
+
+  return { damage, counterDamage };
+}
+
+export function getStarcraftForecast(attacker: UnitWrapper, from: Position, defender: UnitWrapper) {
+  const strongestAttack = getStarcraftCombatOutcome(attacker, from, defender, 9, 0);
+  const weakestAttack = getStarcraftCombatOutcome(attacker, from, defender, 0, 9);
+
+  if (strongestAttack === null || weakestAttack === null) {
+    return null;
+  }
+
+  return {
+    attackerDamage: { min: weakestAttack.damage, max: strongestAttack.damage },
+    defenderDamage: {
+      min: strongestAttack.counterDamage ?? 0,
+      max: weakestAttack.counterDamage ?? 0,
+    },
+  };
+}

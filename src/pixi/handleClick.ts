@@ -35,6 +35,10 @@ export const handleClick = async (
   spriteSheets: LoadedSpriteSheet,
   sendAction: (action: MainAction) => Promise<void>,
 ) => {
+  if (match.isStarcraft() && match.status !== "playing") {
+    return;
+  }
+
   //lets load our font
   await Assets.load("/aw2Font.fnt");
 

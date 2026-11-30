@@ -36,6 +36,7 @@ export type MatchEndEvent = {
 
 export type MoveEventWithoutSubEvent = {
   trap: boolean;
+  starcraftJoin?: { hp: number; ammo: number | null; energy: number | null; refund: number };
   fundsGained?: number; //for joining. it is not undefined if and only if the move is a join
 } & Omit<MoveAction, "subAction">;
 
@@ -49,6 +50,7 @@ export type AttackEvent = {
    * The new defender HP after the attack.
    */
   defenderHP: number;
+  starcraft?: { attackLuck: number; counterLuck?: number; eliminatedSlot?: PlayerSlot };
   /**
    * The new attacker HP after the attack.
    * If undefined, that means HP is unchanged
@@ -90,8 +92,9 @@ export type Turn = WithElimination<"all-units-crashed"> & {
 
 export type PassTurnEvent = PassTurnAction & { turns: Turn[] };
 
-export type AbilityEvent = AbilityAction &
-  WithElimination<"hq-or-labs-captured" | "property-goal-reached">;
+export type AbilityEvent = AbilityAction & {
+  starcraftCapture?: { remaining: number; eliminatedSlot?: PlayerSlot };
+} & WithElimination<"hq-or-labs-captured" | "property-goal-reached">;
 
 export type DeleteEvent = DeleteAction & WithElimination<`all-units-destroyed`>;
 

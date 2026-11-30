@@ -3,6 +3,7 @@ import { getRandomWeather } from "shared/match-logic/weather";
 import type { PassTurnAction } from "shared/schemas/action";
 import type { PassTurnEvent, Turn } from "shared/types/events";
 import type { PlayerInMatchWrapper } from "shared/wrappers/player-in-match";
+import { repairStarcraftUnit } from "shared/starcraft/logistics";
 import type { UnitWrapper } from "shared/wrappers/unit";
 import type { ApplyEvent, MainActionToEvent } from "../handler-types";
 import { getTurnFuelConsumption } from "./passTurn/consumeFuelAndCrash";
@@ -39,7 +40,7 @@ export const passTurnActionToEvent: MainActionToEvent<PassTurnAction> = (match, 
       throw new DispatchableError("No other player can take a turn");
     }
 
-    return { ...action, turns: [{ newWeather: null }] };
+    return { type: "passTurn", turns: [{ newWeather: null }] };
   }
 
   const turns: Turn[] = [];
@@ -135,6 +136,11 @@ export const applyPassTurnEvent: ApplyEvent<PassTurnEvent> = (match, event) => {
     if (match.isStarcraft()) {
       nextTurnPlayer.data.funds += nextTurnPlayer.getFundsPerTurn();
       unwaitUnits(nextTurnPlayer);
+
+      for (const unit of nextTurnPlayer.getUnits()) {
+        repairStarcraftUnit(unit);
+      }
+
       continue;
     }
 

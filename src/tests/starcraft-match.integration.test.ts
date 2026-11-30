@@ -4,13 +4,14 @@ import test from "node:test";
 import { MatchStore } from "server/match-store";
 import { prisma } from "server/prisma/prisma-client";
 import { appRouter } from "server/routers/app";
+import type { Position } from "shared/schemas/position";
 import { starcraftRuleset } from "shared/schemas/game-version";
 import type { MatchRules } from "shared/schemas/match-rules";
 import type { Tile } from "shared/schemas/tile";
 import type { Emittable } from "shared/types/events";
 
 void test(
-  "StarCraft production is authorized, persisted once, and reconstructed from ordered Prisma events",
+  "StarCraft production is authorized, persisted once, and replayed through a finished match",
   { skip: process.env.STARCRAFT_TEST_DATABASE !== "1" },
   async (context) => {
     context.after(() => prisma.$disconnect());
@@ -33,14 +34,14 @@ void test(
     const spectator = user.identities.find((player) => player.displayName === "Spectator")!;
 
     const tiles: Tile[][] = Array.from({ length: 3 }, () =>
-      Array.from({ length: 18 }, () => ({ type: "plain", variant: "normal" })),
+      Array.from({ length: 8 }, () => ({ type: "plain", variant: "normal" })),
     );
     tiles[0][0] = { type: "base", playerSlot: 0 };
     tiles[0][1] = { type: "port", playerSlot: 0 };
     tiles[0][2] = { type: "airport", playerSlot: 0 };
-    tiles[2][15] = { type: "base", playerSlot: 1 };
-    tiles[2][16] = { type: "port", playerSlot: 1 };
-    tiles[2][17] = { type: "airport", playerSlot: 1 };
+    tiles[2][5] = { type: "base", playerSlot: 1 };
+    tiles[2][6] = { type: "port", playerSlot: 1 };
+    tiles[2][7] = { type: "airport", playerSlot: 1 };
 
     const map = await prisma.wWMap.create({
       data: { name: fixtureName, numberOfPlayers: 2, tiles, predeployedUnits: [] },
@@ -138,7 +139,7 @@ void test(
             ...artanisInput,
             type: "build",
             unitType: "zealot",
-            position: [15, 2],
+            position: [5, 2],
           }),
           /not your turn/,
         );
@@ -172,7 +173,7 @@ void test(
             ...artanisInput,
             type: "build",
             unitType: "observer",
-            position: [17, 2],
+            position: [7, 2],
           }),
           /unavailable at this facility/,
         );
@@ -180,7 +181,7 @@ void test(
           ...artanisInput,
           type: "build",
           unitType: "observer",
-          position: [16, 2],
+          position: [6, 2],
         });
         const artanisState = await auth.match.full(artanisInput);
         assert.equal(artanisState.players[1].funds, 500);
@@ -214,7 +215,7 @@ void test(
         assert.deepEqual(stored.Event[3].content, {
           type: "build",
           unitType: "observer",
-          position: [16, 2],
+          position: [6, 2],
           cost: 150,
         });
 
@@ -232,6 +233,74 @@ void test(
             ["observer", false],
           ],
         );
+
+        const passRound = async () => {
+          await auth.action.send({ ...raynorInput, type: "passTurn" });
+          await auth.action.send({ ...artanisInput, type: "passTurn" });
+        };
+
+        const move = (path: Position[]) =>
+          auth.action.send({ ...raynorInput, type: "move", path, subAction: { type: "wait" } });
+        const attack = (position: Position) =>
+          auth.action.send({
+            ...raynorInput,
+            type: "move",
+            path: [position],
+            subAction: { type: "attack", defenderPosition: [6, 2] },
+          });
+
+        await move([
+          [0, 0],
+          [1, 0],
+          [2, 0],
+          [2, 1],
+        ]);
+        await passRound();
+        await move([
+          [2, 1],
+          [3, 1],
+          [4, 1],
+          [4, 2],
+        ]);
+        await passRound();
+        assert.deepEqual(
+          (await auth.match.full(raynorInput)).units.map((unit) => unit.type),
+          ["marine"],
+        );
+        await assert.rejects(attack([4, 2]), /Cannot attack that target/);
+        assert.equal((await auth.match.full(raynorInput)).units[0].isReady, true);
+        await move([
+          [4, 2],
+          [5, 2],
+        ]);
+        await passRound();
+        assert.ok(
+          (await auth.match.full(raynorInput)).units.some((unit) => unit.type === "observer"),
+        );
+        await attack([5, 2]);
+        await passRound();
+        await attack([5, 2]);
+
+        const finished = await auth.match.full(raynorInput);
+        assert.equal(finished.status, "finished");
+        assert.equal(finished.players[1].status, "routed");
+        assert.deepEqual(
+          finished.units.map((unit) => unit.type),
+          ["marine"],
+        );
+        assert.equal(
+          (await prisma.match.findUniqueOrThrow({ where: { id: matchId } })).status,
+          "finished",
+        );
+        await assert.rejects(
+          auth.action.send({ ...raynorInput, type: "passTurn" }),
+          /match must be playing/,
+        );
+
+        const finishedReplay = new MatchStore();
+        await finishedReplay.rebuild();
+        assert.equal(finishedReplay.get(matchId)?.status, "finished");
+        assert.equal(finishedReplay.get(matchId)?.getPlayerBySlot(1)?.data.status, "routed");
       } finally {
         raynorEvents.unsubscribe();
         artanisEvents.unsubscribe();

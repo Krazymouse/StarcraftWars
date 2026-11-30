@@ -45,7 +45,10 @@ export const buildActionToEvent: MainActionToEvent<BuildAction> = (match, action
   }
 
   if (match.getUnit(action.position) !== undefined) {
-    throw new DispatchableError("This facility is occupied");
+    const occupied = !match.isStarcraft() || player.team.canSeeUnitAtPosition(action.position);
+    throw new DispatchableError(
+      occupied ? "This facility is occupied" : "This facility is unavailable",
+    );
   }
 
   return {
