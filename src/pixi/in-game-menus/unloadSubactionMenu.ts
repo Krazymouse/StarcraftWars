@@ -10,6 +10,7 @@ import type { PlayerInMatchWrapper } from "../../shared/wrappers/player-in-match
 import type { LoadedSpriteSheet } from "../load-spritesheet";
 import { tileConstructor } from "../sprite-constructor";
 import { createMenuElementsForUnits } from "./buildUnitMenu";
+import { onPrimaryTap } from "../interactiveTileFunctions";
 import { createInGameMenu } from "./menuTemplate";
 import { createSubActionMenuElement } from "./subActionMenu";
 
@@ -119,7 +120,7 @@ export const createUnloadMenu = (
       const unitSize = baseTileSize / 2;
 
       const unload2Option = createSubActionMenuElement("UNLOAD", 0);
-      unload2Option.on("pointerdown", () => {
+      onPrimaryTap(unload2Option, () => {
         const step2Menu = createUnloadMenu(
           match,
           player,
@@ -139,7 +140,7 @@ export const createUnloadMenu = (
       });
 
       const waitOption = createSubActionMenuElement("WAIT", 1);
-      waitOption.on("pointerdown", () => {
+      onPrimaryTap(waitOption, () => {
         void sendAction({
           type: "move",
           subAction: {
@@ -166,7 +167,7 @@ export const createUnloadMenu = (
 
   if (unloadPositions1 !== undefined && unloadPositions1.length > 0) {
     const positions = unloadPositions1;
-    menuElements[0].on("pointerdown", () => {
+    onPrimaryTap(menuElements[0], () => {
       const unloadTilesContainer = new Container();
       unloadTilesContainer.name = "unloadUnitsBox";
 
@@ -174,7 +175,7 @@ export const createUnloadMenu = (
         const unloadTile = tileConstructor(unloadPos, "#43d9e4");
         unloadTile.eventMode = "static";
 
-        unloadTile.on("pointerdown", () => {
+        onPrimaryTap(unloadTile, () => {
           const canOtherUnitBeUnloaded =
             player.getVersionProperties().unloadOnlyAfterMove &&
             (infosForMenu.length === 1 ||
@@ -200,7 +201,7 @@ export const createUnloadMenu = (
   if (unloadPositions2 !== undefined && unloadPositions2.length > 0) {
     const positions = unloadPositions2;
     const meIndex = unloadPositions1 === undefined ? 0 : 1; //if unit1 wasnt unloadable, the index will be 0
-    menuElements[meIndex].on("pointerdown", () => {
+    onPrimaryTap(menuElements[meIndex], () => {
       const unloadTilesContainer = new Container();
       unloadTilesContainer.name = "unloadUnitsBox";
 
@@ -208,7 +209,7 @@ export const createUnloadMenu = (
         const unloadTile = tileConstructor(unloadPos, "#43d9e4");
         unloadTile.eventMode = "static";
 
-        unloadTile.on("pointerdown", () => {
+        onPrimaryTap(unloadTile, () => {
           const canOtherUnitBeUnloaded =
             player.getVersionProperties().unloadOnlyAfterMove &&
             (infosForMenu.length === 1 ||

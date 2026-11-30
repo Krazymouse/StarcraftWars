@@ -3,12 +3,12 @@ import { BitmapText, Container, Sprite, Texture } from "pixi.js";
 import { type MutableRefObject } from "react";
 import { canStarcraftAttack } from "shared/starcraft/combat";
 import type { MainAction } from "shared/schemas/action";
-import { /*baseTileSize,*/ renderedTileSize } from "./board-geometry";
+import { fitBoardOverlay, renderedTileSize } from "./board-geometry";
 import type { Position } from "../shared/schemas/position";
 import type { MatchWrapper } from "../shared/wrappers/match";
 import type { UnitWrapper } from "../shared/wrappers/unit";
 import type { BattleForecast } from "./interactiveTileFunctions";
-import { getBattleForecast } from "./interactiveTileFunctions";
+import { getBattleForecast, onPrimaryTap } from "./interactiveTileFunctions";
 import type { LoadedSpriteSheet } from "./load-spritesheet";
 import { renderUnitSprite } from "./renderUnitSprite";
 import { getAttackTargetTiles } from "./show-pathing";
@@ -74,7 +74,7 @@ export function renderAttackTiles(
       attackTileContainer.getChildByName("probabilities")?.destroy({ children: true });
     });
 
-    attackTile.on("pointerdown", () => {
+    onPrimaryTap(attackTile, () => {
       if (currentUnitClickedRef.current !== null) {
         //unit will not move if path is null (= not moving) or if it's indirect
         const path = match.isStarcraft()
@@ -110,6 +110,7 @@ export function renderAttackTiles(
     const defenderPosition = defender.data.position;
     const probabilitiesContainer = new Container();
     probabilitiesContainer.name = "probabilities";
+    probabilitiesContainer.eventMode = "none";
     probabilitiesContainer.x = ((defenderPosition[0] + 2.5) * renderedTileSize) / 2;
     probabilitiesContainer.y = (defenderPosition[1] * renderedTileSize) / 2;
 
@@ -154,6 +155,7 @@ export function renderAttackTiles(
     const defenderSprite = renderUnitSprite(defender, spriteSheets, [-1.75, -1.75]);
     probabilitiesContainer.addChild(defenderSprite);
 
+    fitBoardOverlay(probabilitiesContainer, match.map);
     return probabilitiesContainer;
   }
 

@@ -107,6 +107,12 @@ Target branch: vertical-slice. Upstream audited revision: 0c5f481c84adfd0b5ef51a
 - The two-second turn banner follows live handoffs to the local player. Loading a snapshot or reconnecting reconciles the board without replaying the banner.
 - Two authenticated Chromium clients verified power costs, partially filled stars, a live turn banner, the original canvas after a handoff, and viewport fit at 1250×1000, 390×740 and 840×400.
 
+### Contextual menus
+
+- Clicking an owned Research Facility opens its commander’s upgrades in a Pixi menu. Costs, affordability, descriptions and completion status come from the research definitions and current player state. The menu includes Unit Actions when a ready friendly unit occupies the facility. Buying research uses the same action queue as other commands.
+- Production, research, action and combat overlays fit inside the board. Only primary clicks invoke gameplay actions. Targeted unit abilities show their instructions in the frame and support Escape to cancel.
+- Chromium verified a purchase on Crystal Crossing, the immediate mineral deduction, the purchased row’s hover description and disabled state, and canvas identity throughout the interaction.
+
 ## Cross-cutting risks and open decisions
 
 - Existing direct/indirect, capture, transport, fuel and stealth checks are hardcoded to AW IDs; audit all callers, not just the damage function.

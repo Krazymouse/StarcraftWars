@@ -11,7 +11,6 @@ import { applyBuildEvent } from "shared/match-logic/events/handlers/build";
 import { applyMoveEvent } from "shared/match-logic/events/handlers/move";
 import { applyPassTurnEvent } from "shared/match-logic/events/handlers/passTurn";
 import type { Army } from "shared/schemas/army";
-import type { Position } from "shared/schemas/position";
 import type { BattlefieldAnimation, StarcraftBoardUpdate } from "shared/types/battlefield";
 import { countTeamCrystals, crystalVictoryCount } from "shared/starcraft/crystals";
 import { getStarcraftPower } from "shared/starcraft/powers";
@@ -19,7 +18,6 @@ import type { MatchWrapper } from "shared/wrappers/match";
 import type { PlayerInMatchWrapper } from "shared/wrappers/player-in-match";
 import styles from "./BattlefieldFrame.module.css";
 import { PowerMeter } from "./PowerMeter";
-import { ResearchPanel } from "./ResearchPanel";
 import { usePixi } from "./use-pixi";
 
 type Props = {
@@ -56,14 +54,9 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepa
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [reduceMotion, setReduceMotion] = useLocalStorage("battlefieldReduceMotion", null);
   const reducedMotion = reduceMotion === "true";
-  const [researchOpen, setResearchOpen] = useState(false);
-  const [selectedLab, setSelectedLab] = useState<Position | null>(null);
+  const [menuHelp, setMenuHelp] = useState<string | null>(null);
   const [selectingStrike, setSelectingStrike] = useState(false);
   const clearStrikeTarget = useCallback(() => setSelectingStrike(false), []);
-  const openResearchLab = useCallback((position: Position) => {
-    setSelectedLab(position);
-    setResearchOpen(true);
-  }, []);
   const isPlayerTurn =
     match.status === "playing" && match.getCurrentTurnPlayer().data.id === player.data.id;
   const awaitingDeployment = isPlayerTurn && player.data.starcraftScan?.awaitingDeployment === true;
@@ -100,7 +93,7 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepa
     spriteSheets,
     player,
     eventTrigger,
-    openResearchLab,
+    setMenuHelp,
     powerTargetMode,
     clearStrikeTarget,
     refreshMatch,
@@ -362,20 +355,12 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepa
                 )}
               </div>
             )}
+            {menuHelp !== null && (
+              <div className={styles.menuHelp} role="status">
+                {menuHelp}
+              </div>
+            )}
           </div>
-          {starcraft && (
-            <button
-              className={styles.command}
-              aria-expanded={researchOpen}
-              disabled={awaitingDeployment}
-              onClick={() => setResearchOpen(!researchOpen)}
-            >
-              Research Lab
-            </button>
-          )}
-          {starcraft && researchOpen && !awaitingDeployment && (
-            <ResearchPanel player={player} selectedLab={selectedLab} disabled={busy} />
-          )}
         </section>
         {hasCrystals && (
           <p className={styles.objectives}>

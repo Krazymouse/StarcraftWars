@@ -7,6 +7,14 @@ import type { MatchWrapper } from "shared/wrappers/match";
 import type { UnitWrapper } from "shared/wrappers/unit";
 import { tileConstructor } from "./sprite-constructor";
 
+export function onPrimaryTap(target: Container, action: () => void) {
+  target.on("pointertap", (event) => {
+    if (event.button === 0) {
+      action();
+    }
+  });
+}
+
 export type BattleForecast = {
   attackerDamage: { max: number; min: number };
   defenderDamage: { max: number; min: number };

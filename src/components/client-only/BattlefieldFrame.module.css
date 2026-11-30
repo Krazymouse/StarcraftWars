@@ -283,3 +283,18 @@
     max(25rem, min(var(--board-width), calc(max(8rem, 100dvh - 14rem) * var(--board-ratio))))
   );
 }
+
+.menuHelp {
+  position: absolute;
+  z-index: 2;
+  bottom: 0.35rem;
+  left: 0.35rem;
+  max-width: min(25rem, calc(100% - 0.7rem));
+  padding: 0.4rem 0.55rem;
+  border: 1px solid #47637c;
+  border-radius: 0.25rem;
+  background: #0b1c2d;
+  color: #f1f6fb;
+  font-size: 0.8125rem;
+  pointer-events: none;
+}

@@ -11,6 +11,7 @@ import type { PlayerInMatchWrapper } from "../shared/wrappers/player-in-match";
 import type { UnitWrapper } from "../shared/wrappers/unit";
 import { displayEnemyRange } from "./displayEnemyRange";
 import { buildUnitMenu } from "./in-game-menus/buildUnitMenu";
+import { researchMenu } from "./in-game-menus/researchMenu";
 import subActionMenu from "./in-game-menus/subActionMenu";
 import { createUnloadMenu } from "./in-game-menus/unloadSubactionMenu";
 import { createTilesContainer } from "./interactiveTileFunctions";
@@ -31,7 +32,7 @@ export const handleClick = (
   pathRef: MutableRefObject<Position[] | null>,
   spriteSheets: LoadedSpriteSheet,
   sendAction: (action: MainAction) => Promise<void>,
-  openResearchLab: (position: Position) => void,
+  setMenuHelp: (message: string | null) => void,
   resetScreen: () => void,
 ) => {
   if (match.isStarcraft() && match.status !== "playing") {
@@ -49,13 +50,18 @@ export const handleClick = (
   const canTileBuildUnits =
     (tileClicked.type === "city" && isHachiSuperActive) || isUnitProducingProperty(tileClicked);
 
-  if (
-    !unitClicked &&
-    currentUnitClickedRef.current === null &&
-    ownsResearchLab(player, clickPosition)
-  ) {
+  if (currentUnitClickedRef.current === null && ownsResearchLab(player, clickPosition)) {
     resetScreen();
-    openResearchLab(clickPosition);
+    const selectOccupant =
+      unitClicked !== undefined &&
+      unitClicked.data.isReady &&
+      player.owns(unitClicked) &&
+      player.data.hasCurrentTurn === true
+        ? () => selectUnit(unitClicked)
+        : undefined;
+    interactiveContainer.addChild(
+      researchMenu(player, clickPosition, sendAction, setMenuHelp, selectOccupant),
+    );
     return;
   }
 
@@ -131,6 +137,7 @@ export const handleClick = (
               interactiveContainer,
               spriteSheets,
               sendAction,
+              setMenuHelp,
             ),
           );
           moveTilesRef.current = null;
@@ -147,10 +154,13 @@ export const handleClick = (
       //we clicked outside the path
       resetScreen();
     }
+  } else if (unitClicked !== undefined) {
+    selectUnit(unitClicked);
+  } else {
+    resetScreen();
   }
 
-  //DID WE CLICK ON A UNIT?
-  else if (unitClicked) {
+  function selectUnit(unitClicked: UnitWrapper) {
     resetScreen();
 
     //Do we own said unit and is it our turn?
@@ -211,10 +221,6 @@ export const handleClick = (
 
       mapContainer.addChild(displayEnemyRange(match, unitClicked, unitRangeShowRef));
     }
-  }
-  //we did not clicked on a facility nor a unit nor a path/move tiles, so we will do nothing other than ensure the state has been resetted clean
-  else {
-    resetScreen();
   }
 };
 

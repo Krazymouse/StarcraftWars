@@ -7,7 +7,7 @@ import {
   visibleStrafeTargets,
 } from "shared/starcraft/active-abilities";
 import type { UnitWrapper } from "shared/wrappers/unit";
-import { createTilesContainer } from "./interactiveTileFunctions";
+import { createTilesContainer, onPrimaryTap } from "./interactiveTileFunctions";
 import { tileConstructor } from "./sprite-constructor";
 
 export function renderStarcraftAbilityTargets(
@@ -44,7 +44,7 @@ export function renderStarcraftAbilityTargets(
       );
     }
 
-    tile.on("pointerdown", () => {
+    onPrimaryTap(tile, () => {
       void sendAction({
         type: "move",
         path,

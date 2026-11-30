@@ -11,6 +11,7 @@ import { isStarcraftUnitId } from "shared/starcraft/unit-registry";
 import { baseTileSize } from "../board-geometry";
 import type { MatchWrapper } from "../../shared/wrappers/match";
 import type { PlayerInMatchWrapper } from "../../shared/wrappers/player-in-match";
+import { onPrimaryTap } from "../interactiveTileFunctions";
 import { createInGameMenu } from "./menuTemplate";
 
 /**
@@ -138,7 +139,7 @@ export const buildUnitMenu = (
     }
 
     const menuElement = menuElements[index];
-    menuElement.on("pointerdown", () => {
+    onPrimaryTap(menuElement, () => {
       void sendAction({ type: "build", position: [x, y], unitType: option.unitType });
       menuElement.parent.destroy({ children: true });
     });
@@ -178,7 +179,7 @@ const _createCaptureOption = (match: MatchWrapper, onCapture: () => void): Conta
     menuBG.alpha = 1;
   });
 
-  menuElement.on("pointerdown", onCapture);
+  onPrimaryTap(menuElement, onCapture);
 
   menuElement.on("pointerleave", () => {
     menuBG.alpha = 0.5;

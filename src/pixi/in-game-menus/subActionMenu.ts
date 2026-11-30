@@ -17,6 +17,7 @@ import { baseTileSize } from "../board-geometry";
 import type { MainAction } from "../../shared/schemas/action";
 import type { MatchWrapper } from "../../shared/wrappers/match";
 import type { PlayerInMatchWrapper } from "../../shared/wrappers/player-in-match";
+import { onPrimaryTap } from "../interactiveTileFunctions";
 import type { LoadedSpriteSheet } from "../load-spritesheet";
 import { renderAttackTiles } from "../renderAttackTiles";
 import { renderStarcraftAbilityTargets, renderStrafePreview } from "../starcraft-ability-targets";
@@ -28,6 +29,7 @@ export const createSubActionMenuElement = (
   subActionName: string,
   numberInList: number,
   widthInTiles = 3,
+  { rightLabel, state }: { rightLabel?: string; state?: "purchased" | "unavailable" } = {},
 ) => {
   const unitSize = baseTileSize / 2;
   const yValue = numberInList * unitSize * 2;
@@ -43,7 +45,7 @@ export const createSubActionMenuElement = (
   actionBG.width = baseTileSize * (widthInTiles - 0.2);
   actionBG.height = unitSize * 1.35;
   actionBG.eventMode = "static";
-  actionBG.tint = "#ffffff";
+  actionBG.tint = state === "purchased" ? "#82e4bc" : "#ffffff";
   actionBG.alpha = 0.5;
   menuElement.addChild(actionBG);
 
@@ -57,15 +59,28 @@ export const createSubActionMenuElement = (
   actionText.anchor.set(0, -0.3);
   menuElement.addChild(actionText);
 
-  //lets add a hover effect to the actionBG when you hover over the menu
-  menuElement.on("pointerenter", () => {
-    actionBG.alpha = 1;
-  });
+  if (rightLabel !== undefined) {
+    const cost = new BitmapText(rightLabel, { fontName: "awFont", fontSize: 10 });
+    cost.position.set(baseTileSize * (widthInTiles - 0.5), yValue);
+    cost.anchor.set(1, -0.3);
+    menuElement.addChild(cost);
+    actionText.x = 4;
+    const labelWidth = cost.x - cost.width - actionText.x - 5;
+    actionText.scale.x = Math.min(1, labelWidth / actionText.width);
+  }
 
-  //when you stop hovering the menu
-  menuElement.on("pointerleave", () => {
-    actionBG.alpha = 0.5;
-  });
+  if (state === "unavailable") {
+    menuElement.alpha = 0.55;
+  } else if (state === "purchased") {
+    actionBG.alpha = 1;
+  } else {
+    menuElement.on("pointerenter", () => {
+      actionBG.alpha = 1;
+    });
+    menuElement.on("pointerleave", () => {
+      actionBG.alpha = 0.5;
+    });
+  }
 
   return menuElement;
 };
@@ -81,6 +96,7 @@ export default function subActionMenu(
   interactiveContainer: Container,
   spriteSheets: LoadedSpriteSheet,
   sendAction: (action: MainAction) => Promise<void>,
+  setMenuHelp: (message: string | null) => void,
 ) {
   const hasMoved =
     pathRef.current !== null &&
@@ -114,7 +130,7 @@ export default function subActionMenu(
       width,
     );
 
-    menuElement.on("pointerdown", () => {
+    onPrimaryTap(menuElement, () => {
       switch (name) {
         case AvailableSubActions.Attack: {
           interactiveContainer.addChild(
@@ -148,7 +164,7 @@ export default function subActionMenu(
               const repairTile = tileConstructor(addDirection(unit.data.position, dir), "#43d9e4");
               repairTile.eventMode = "static";
 
-              repairTile.on("pointerdown", () => {
+              onPrimaryTap(repairTile, () => {
                 if (currentUnitClickedRef.current !== null) {
                   const path = pathRef.current
                     ? pathRef.current
@@ -188,7 +204,7 @@ export default function subActionMenu(
               hoverableTile.on("mouseenter", () => {
                 //TODO render impact tiles
               });
-              hoverableTile.on("pointerdown", () => {
+              onPrimaryTap(hoverableTile, () => {
                 if (currentUnitClickedRef.current !== null) {
                   const path = pathRef.current
                     ? pathRef.current
@@ -278,6 +294,7 @@ export default function subActionMenu(
 
     const clearSelection = () => {
       currentUnitClickedRef.current = null;
+      setMenuHelp(null);
     };
 
     if (id === "strafe") {
@@ -287,11 +304,12 @@ export default function subActionMenu(
       );
     }
 
-    row.on("pointerdown", () => {
+    onPrimaryTap(row, () => {
       mapContainer.getChildByName("strafePreview")?.destroy({ children: true });
       interactiveContainer.getChildByName("preAttackBox")?.destroy({ children: true });
 
       if (isTargetedAbility(id)) {
+        setMenuHelp(`Choose a highlighted target for ${getActiveAbilityLabel(id)}. Esc cancels.`);
         interactiveContainer.addChild(
           renderStarcraftAbilityTargets(unit, path, id, sendAction, clearSelection),
         );

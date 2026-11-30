@@ -33,7 +33,7 @@ export function usePixi(
   spriteSheets: LoadedSpriteSheet,
   player: PlayerInMatchWrapper,
   eventTrigger: number,
-  openResearchLab: (position: Position) => void,
+  setMenuHelp: (message: string | null) => void,
   powerTargetMode: PowerTargetMode,
   clearStrikeTarget: () => void,
   refreshMatch: () => Promise<MatchWrapper | undefined>,
@@ -58,7 +58,7 @@ export function usePixi(
     spriteSheets,
     player,
     powerTargetMode,
-    openResearchLab,
+    setMenuHelp,
     clearStrikeTarget,
     mutateAsync,
     refreshMatch,
@@ -71,7 +71,7 @@ export function usePixi(
       spriteSheets,
       player,
       powerTargetMode,
-      openResearchLab,
+      setMenuHelp,
       clearStrikeTarget,
       mutateAsync,
       refreshMatch,
@@ -94,6 +94,7 @@ export function usePixi(
       clearLayer(scene.menus);
     }
 
+    current.current.setMenuHelp(null);
     selected.current = null;
     moveTiles.current = null;
     path.current = null;
@@ -239,7 +240,7 @@ export function usePixi(
         path,
         state.spriteSheets,
         sendAction,
-        state.openResearchLab,
+        state.setMenuHelp,
         reset,
       );
     };
