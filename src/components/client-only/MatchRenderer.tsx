@@ -1,19 +1,24 @@
 "use client";
+import { useLocalStorage } from "frontend/utils/use-local-storage";
 import { trpc } from "frontend/utils/trpc-client";
 import { splitAdjacentPath } from "pixi/battlefield-animation";
+import { renderedTileSize } from "pixi/board-geometry";
 import type { LoadedSpriteSheet } from "pixi/load-spritesheet";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { applyAbilityEvent } from "shared/match-logic/events/handlers/ability";
 import { applyEmittableAttackEvent } from "shared/match-logic/events/handlers/attack/applyAttackEvent";
 import { applyBuildEvent } from "shared/match-logic/events/handlers/build";
 import { applyMoveEvent } from "shared/match-logic/events/handlers/move";
 import { applyPassTurnEvent } from "shared/match-logic/events/handlers/passTurn";
+import type { Army } from "shared/schemas/army";
 import type { Position } from "shared/schemas/position";
 import type { BattlefieldAnimation, StarcraftBoardUpdate } from "shared/types/battlefield";
 import { countTeamCrystals, crystalVictoryCount } from "shared/starcraft/crystals";
 import { getStarcraftPower } from "shared/starcraft/powers";
 import type { MatchWrapper } from "shared/wrappers/match";
 import type { PlayerInMatchWrapper } from "shared/wrappers/player-in-match";
+import styles from "./BattlefieldFrame.module.css";
+import { PowerMeter } from "./PowerMeter";
 import { ResearchPanel } from "./ResearchPanel";
 import { usePixi } from "./use-pixi";
 
@@ -25,13 +30,32 @@ type Props = {
   prepareUpdate: (update: StarcraftBoardUpdate) =>
     | {
         animation?: BattlefieldAnimation;
+        live?: boolean;
         commit: () => MatchWrapper | undefined | Promise<MatchWrapper | undefined>;
       }
     | undefined;
 };
 
+const factionColors: Record<Army, string> = {
+  "orange-star": "#ff896c",
+  "blue-moon": "#71c8fc",
+  "green-earth": "#90da91",
+  "yellow-comet": "#f8cc65",
+  "black-hole": "#c29cf6",
+};
+
+function getTurnKey(match: MatchWrapper) {
+  return match.status === "playing"
+    ? `${match.turn}/${match.getCurrentTurnPlayer().data.slot}`
+    : undefined;
+}
+
 export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepareUpdate }: Props) {
   const [eventTrigger, setEventTrigger] = useState(0);
+  const [turnBanner, setTurnBanner] = useState<string>();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [reduceMotion, setReduceMotion] = useLocalStorage("battlefieldReduceMotion", null);
+  const reducedMotion = reduceMotion === "true";
   const [researchOpen, setResearchOpen] = useState(false);
   const [selectedLab, setSelectedLab] = useState<Position | null>(null);
   const [selectingStrike, setSelectingStrike] = useState(false);
@@ -60,22 +84,64 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepa
       ? player.team.players.some(({ data }) => data.status === "alive")
         ? "Victory"
         : "Defeat"
-      : isPlayerTurn
-        ? "Pass Turn"
-        : "Not your turn";
-  const { pixiHostRef, actionError, sendAction, enqueueFrame, resetPlayback, animating, busy } =
-    usePixi(
-      match,
-      spriteSheets,
-      player,
-      eventTrigger,
-      openResearchLab,
-      powerTargetMode,
-      clearStrikeTarget,
-      refreshMatch,
-    );
+      : "End Turn";
+  const {
+    pixiHostRef,
+    actionError,
+    dismissActionError,
+    sendAction,
+    enqueueFrame,
+    resetPlayback,
+    resetControls,
+    animating,
+    busy,
+  } = usePixi(
+    match,
+    spriteSheets,
+    player,
+    eventTrigger,
+    openResearchLab,
+    powerTargetMode,
+    clearStrikeTarget,
+    refreshMatch,
+    reducedMotion,
+  );
 
-  const errorMessage = actionError;
+  useEffect(() => {
+    if (turnBanner === undefined) {
+      return;
+    }
+
+    const timeout = window.setTimeout(() => setTurnBanner(undefined), 2000);
+    return () => window.clearTimeout(timeout);
+  }, [turnBanner]);
+
+  useEffect(() => {
+    function dismiss(event: KeyboardEvent) {
+      if (event.key !== "Escape") {
+        return;
+      }
+
+      clearStrikeTarget();
+      setSettingsOpen(false);
+      resetControls();
+    }
+
+    window.addEventListener("keydown", dismiss);
+    return () => window.removeEventListener("keydown", dismiss);
+  }, [clearStrikeTarget, resetControls]);
+
+  function announceTurn(before: string | undefined, next: MatchWrapper) {
+    const after = getTurnKey(next);
+
+    if (
+      before !== after &&
+      after !== undefined &&
+      next.getCurrentTurnPlayer().data.id === player.data.id
+    ) {
+      setTurnBanner(after);
+    }
+  }
 
   trpc.action.onEvent.useSubscription(
     {
@@ -94,7 +160,27 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepa
           if (update === undefined) {
             enqueueFrame(() => ({ commit: refreshMatch }));
           } else {
-            enqueueFrame(() => prepareUpdate(update));
+            enqueueFrame((frame) => {
+              const pending = prepareUpdate(update);
+
+              if (pending === undefined) {
+                return undefined;
+              }
+
+              const before = getTurnKey(frame);
+              return {
+                animation: pending.animation,
+                async commit() {
+                  const next = await pending.commit();
+
+                  if (next !== undefined && pending.live === true) {
+                    announceTurn(before, next);
+                  }
+
+                  return next;
+                },
+              };
+            });
           }
 
           return;
@@ -106,6 +192,7 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepa
         }
 
         enqueueFrame((frame) => {
+          const before = getTurnKey(frame);
           const mover =
             event.type === "move" && event.path.length > 0
               ? frame.getUnit(event.path[0])
@@ -127,6 +214,7 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepa
                 applyBuildEvent(frame, event);
               } else if (event.type === "passTurn") {
                 applyPassTurnEvent(frame, event);
+                announceTurn(before, frame);
                 void refreshMatch();
               } else if (event.type === "move" && mover !== undefined) {
                 applyMoveEvent(frame, event);
@@ -148,105 +236,154 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepa
     },
   );
 
+  const boardWidth = (match.map.width + 1) * renderedTileSize;
+  const boardHeight = (match.map.height + 1) * renderedTileSize;
+  const frameStyle = {
+    "--board-width": `${boardWidth}px`,
+    "--board-ratio": boardWidth / boardHeight,
+    "--faction-color": factionColors[player.data.army],
+  } as CSSProperties;
+
   return (
-    <>
-      {starcraft && (
-        <p>
-          {match.map.data.name} · Day {match.turn}
-        </p>
-      )}
-      <p>
-        {match.isStarcraft() ? "Your minerals" : "Your funds"}: {player.data.funds}
-      </p>
-      <button
-        className="btn @select-none"
-        disabled={!isPlayerTurn || awaitingDeployment || busy}
-        onClick={() => {
-          clearStrikeTarget();
-          void sendAction({ type: "passTurn" });
-        }}
-      >
-        {turnLabel}
-      </button>
-      {hasCrystals && (
-        <p>
-          Your team’s Crystals {countTeamCrystals(player.team)} / {crystalVictoryCount}.
-          {match.status === "playing" && " Hold all three until your team’s next turn."}
-        </p>
-      )}
-      {starcraft && (
-        <section className="@flex @flex-wrap @items-center @gap-2" aria-label="Commander powers">
-          <p>
-            Power charge{" "}
-            {player.data.powerMeter.toLocaleString(undefined, { maximumFractionDigits: 3 })} /{" "}
-            {player.getMaxPowerMeter().toLocaleString()}
-          </p>
-          {[false, true].map((isSuper) => {
-            const power = getStarcraftPower(player, isSuper);
-
-            if (power === undefined) {
-              return null;
-            }
-
-            return (
-              <button
-                className="btn"
-                key={power.name}
-                disabled={
-                  !isPlayerTurn ||
-                  hasActivePower ||
-                  powerTargetMode !== null ||
-                  busy ||
-                  player.data.powerMeter < power.cost
-                }
-                onClick={() =>
-                  power.effect.type === "strike"
-                    ? setSelectingStrike(true)
-                    : void sendAction({ type: "coPower", isSuper })
-                }
-              >
-                {power.name} ({power.cost.toLocaleString()})
-              </button>
-            );
-          })}
-          {activePower !== undefined && <p>{activePower.name} active</p>}
-          {powerTargetMode === "strike" && (
-            <>
-              <p role="status">Choose an Orbital Strike center on the map.</p>
-              <button className="btn" onClick={clearStrikeTarget}>
-                Cancel targeting
-              </button>
-            </>
+    <div className={styles.layout}>
+      <div className={styles.match} style={frameStyle}>
+        <div className={styles.matchInfo}>
+          <span>
+            {match.map.data.name} · Day {match.turn}
+          </span>
+          {match.status === "playing" && (
+            <span>{match.getCurrentTurnPlayer().data.name}’s turn</span>
           )}
-          {awaitingDeployment && (
-            <>
-              <p role="status">Choose a visible center to deploy Marines.</p>
+        </div>
+        <section
+          className={styles.frame}
+          aria-label="Battlefield"
+          data-reduced-motion={reducedMotion}
+        >
+          <div className={styles.toolbar}>
+            {starcraft && (
+              <PowerMeter
+                player={player}
+                controlsDisabled={
+                  !isPlayerTurn || hasActivePower || powerTargetMode !== null || busy
+                }
+                onActivate={(isSuper) => {
+                  if (getStarcraftPower(player, isSuper)?.effect.type === "strike") {
+                    setSelectingStrike(true);
+                  } else {
+                    void sendAction({ type: "coPower", isSuper });
+                  }
+                }}
+              />
+            )}
+            <span className={styles.minerals}>
+              <span className={styles.mineralIcon} aria-hidden="true" />
+              <span aria-label={starcraft ? "Minerals" : "Funds"}>
+                {player.data.funds.toLocaleString()}
+              </span>
+            </span>
+            <div className={styles.turnControls}>
               <button
-                className="btn"
-                disabled={busy}
-                onClick={() => void sendAction({ type: "starcraftDeploy" })}
+                className={styles.command}
+                type="button"
+                disabled={!isPlayerTurn || awaitingDeployment || busy}
+                onClick={() => {
+                  clearStrikeTarget();
+                  void sendAction({ type: "passTurn" });
+                }}
               >
-                Skip deployment
+                {turnLabel}
               </button>
-            </>
+              <button
+                className={styles.command}
+                type="button"
+                aria-expanded={settingsOpen}
+                onClick={() => setSettingsOpen(!settingsOpen)}
+              >
+                Settings
+              </button>
+            </div>
+            {settingsOpen && (
+              <div className={styles.settingsPanel}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={reducedMotion}
+                    onChange={(event) => setReduceMotion(event.target.checked ? "true" : null)}
+                  />
+                  Reduce motion
+                </label>
+              </div>
+            )}
+          </div>
+
+          <div className={styles.board}>
+            <div className={styles.canvas} ref={pixiHostRef} data-animating={animating} />
+            {turnBanner !== undefined && (
+              <div className={styles.turnBanner} key={turnBanner} role="status">
+                YOUR TURN
+              </div>
+            )}
+            {(powerTargetMode !== null ||
+              actionError !== undefined ||
+              activePower !== undefined) && (
+              <div className={styles.notice}>
+                {actionError !== undefined && (
+                  <>
+                    <span role="alert">{actionError}</span>
+                    <button className={styles.command} type="button" onClick={dismissActionError}>
+                      Dismiss
+                    </button>
+                  </>
+                )}
+                {powerTargetMode === "strike" && (
+                  <>
+                    <span role="status">Choose an Orbital Strike center on the battlefield.</span>
+                    <button className={styles.command} type="button" onClick={clearStrikeTarget}>
+                      Cancel targeting
+                    </button>
+                  </>
+                )}
+                {awaitingDeployment && (
+                  <>
+                    <span role="status">Choose a visible center to deploy Marines.</span>
+                    <button
+                      className={styles.command}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void sendAction({ type: "starcraftDeploy" })}
+                    >
+                      Skip deployment
+                    </button>
+                  </>
+                )}
+                {powerTargetMode === null && activePower !== undefined && (
+                  <span>{activePower.name} active</span>
+                )}
+              </div>
+            )}
+          </div>
+          {starcraft && (
+            <button
+              className={styles.command}
+              aria-expanded={researchOpen}
+              disabled={awaitingDeployment}
+              onClick={() => setResearchOpen(!researchOpen)}
+            >
+              Research Lab
+            </button>
+          )}
+          {starcraft && researchOpen && !awaitingDeployment && (
+            <ResearchPanel player={player} selectedLab={selectedLab} disabled={busy} />
           )}
         </section>
-      )}
-      {starcraft && (
-        <button
-          className="btn"
-          aria-expanded={researchOpen}
-          disabled={awaitingDeployment}
-          onClick={() => setResearchOpen(!researchOpen)}
-        >
-          Research Lab
-        </button>
-      )}
-      {starcraft && researchOpen && !awaitingDeployment && (
-        <ResearchPanel player={player} selectedLab={selectedLab} disabled={busy} />
-      )}
-      {errorMessage !== undefined && <p role="alert">{errorMessage}</p>}
-      <div ref={pixiHostRef} data-animating={animating} />
-    </>
+        {hasCrystals && (
+          <p className={styles.objectives}>
+            Your team’s Crystals {countTeamCrystals(player.team)} / {crystalVictoryCount}.
+            {match.status === "playing" && " Hold all three until your team’s next turn."}
+          </p>
+        )}
+      </div>
+    </div>
   );
 }

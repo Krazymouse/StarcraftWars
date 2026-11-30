@@ -101,6 +101,12 @@ Target branch: vertical-slice. Upstream audited revision: 0c5f481c84adfd0b5ef51a
 - The client animates each tile before showing the impact, then applies the authoritative state to the existing scene. The queue blocks conflicting commands and cancels pending playback on reconnect and unmount.
 - All 50 StarCraft tests passed with PostgreSQL integration enabled. Tests cover visible movement segments, cloaking, interrupted paths, queue ordering and cancellation, snapshot reconstruction from an action update, and private scan state.
 
+### Battlefield frame
+
+- The frame groups commander powers, minerals, End Turn, settings and targeting prompts around the existing canvas. Power charge fills a star-shaped mask using current commander costs, including the increase after each activation. Normal and super thresholds have distinct outlines. The full meter displays an animated rainbow, and reduced motion is available in Settings.
+- The two-second turn banner follows live handoffs to the local player. Loading a snapshot or reconnecting reconciles the board without replaying the banner.
+- Two authenticated Chromium clients verified power costs, partially filled stars, a live turn banner, the original canvas after a handoff, and viewport fit at 1250×1000, 390×740 and 840×400.
+
 ## Cross-cutting risks and open decisions
 
 - Existing direct/indirect, capture, transport, fuel and stealth checks are hardcoded to AW IDs; audit all callers, not just the damage function.

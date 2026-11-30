@@ -67,6 +67,7 @@ export function MatchLoader({ matchId, playerId, spritesheetDataByArmy }: Props)
 
     return {
       animation: update.animation,
+      live: true,
       commit() {
         const current = utils.match.full.getData(input);
 
@@ -96,15 +97,13 @@ export function MatchLoader({ matchId, playerId, spritesheetDataByArmy }: Props)
   }
 
   return (
-    <div className="@w-full @h-full @flex @flex-col @items-center @justify-center @py-4">
-      <MatchRenderer
-        key={matchId}
-        match={fullMatchQuery.data}
-        spriteSheets={spriteSheetQuery.data}
-        refreshMatch={refreshMatch}
-        prepareUpdate={prepareUpdate}
-        player={player}
-      />
-    </div>
+    <MatchRenderer
+      key={matchId}
+      match={fullMatchQuery.data}
+      spriteSheets={spriteSheetQuery.data}
+      refreshMatch={refreshMatch}
+      prepareUpdate={prepareUpdate}
+      player={player}
+    />
   );
 }

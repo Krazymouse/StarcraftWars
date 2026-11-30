@@ -37,6 +37,7 @@ export function usePixi(
   powerTargetMode: PowerTargetMode,
   clearStrikeTarget: () => void,
   refreshMatch: () => Promise<MatchWrapper | undefined>,
+  reducedMotion: boolean,
 ) {
   const pixiHostRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<ReturnType<typeof setupApp> | null>(null);
@@ -61,6 +62,7 @@ export function usePixi(
     clearStrikeTarget,
     mutateAsync,
     refreshMatch,
+    reducedMotion,
   });
 
   useLayoutEffect(() => {
@@ -73,6 +75,7 @@ export function usePixi(
       clearStrikeTarget,
       mutateAsync,
       refreshMatch,
+      reducedMotion,
     };
   });
 
@@ -146,7 +149,7 @@ export function usePixi(
 
         const scene = sceneRef.current;
 
-        if (scene !== null && next.animation !== undefined) {
+        if (scene !== null && next.animation !== undefined && !current.current.reducedMotion) {
           await playBattlefieldAnimation(scene, renderedMatch.current, next.animation, signal);
         }
 
@@ -308,6 +311,8 @@ export function usePixi(
   return {
     pixiHostRef,
     actionError: actionMutation.error?.message,
+    dismissActionError: actionMutation.reset,
+    resetControls: reset,
     sendAction,
     enqueueFrame,
     resetPlayback,
