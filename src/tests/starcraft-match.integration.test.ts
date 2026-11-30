@@ -129,6 +129,13 @@ void test(
           auth.match.setReady({ ...artanisInput, readyState: true }),
         ]);
         const start = await auth.match.full(raynorInput);
+        assert.equal(start.turn, 1);
+        assert.ok(ownEvents.some((event) => event.type === "matchStart"));
+        assert.ok(enemyEvents.some((event) => event.type === "matchStart"));
+        const lobby = await auth.match.getPlayerMatches({ playerId: raynor.id });
+        const card = lobby.find(({ id }) => id === matchId);
+        assert.equal(card?.state, "playing");
+        assert.equal(card?.turn, start.turn);
         assert.equal(start.players[0].funds, 700);
         assert.equal(start.players[1].funds, 0);
         assert.equal(start.players[1].army, artanisColor);
@@ -185,12 +192,14 @@ void test(
           position: [6, 2],
         });
         const artanisState = await auth.match.full(artanisInput);
+        assert.equal(artanisState.turn, 1);
         assert.equal(artanisState.players[1].funds, 500);
         assert.equal(artanisState.units[0].type, "observer");
         assert.equal(artanisState.units[0].isReady, false);
 
         await auth.action.send({ ...artanisInput, type: "passTurn" });
         const raynorNextTurn = await auth.match.full(raynorInput);
+        assert.equal(raynorNextTurn.turn, 2);
         assert.equal(raynorNextTurn.units[0].isReady, true);
         assert.equal(raynorNextTurn.players[0].funds, 850);
 
@@ -223,6 +232,7 @@ void test(
         const reloaded = new MatchStore();
         await reloaded.rebuild();
         const liveReplay = reloaded.get(matchId)!;
+        assert.equal(liveReplay.turn, raynorNextTurn.turn);
         assert.deepEqual(
           liveReplay.getAllPlayers().map((player) => player.data.funds),
           [850, 500],
@@ -360,6 +370,7 @@ void test(
         const finishedReplay = new MatchStore();
         await finishedReplay.rebuild();
         assert.equal(finishedReplay.get(matchId)?.status, "finished");
+        assert.equal(finishedReplay.get(matchId)?.turn, finished.turn);
         assert.deepEqual(finishedReplay.get(matchId)?.getPlayerBySlot(0)?.data.research, ["R008"]);
         assert.equal(finishedReplay.get(matchId)?.getPlayerBySlot(1)?.data.status, "routed");
         assert.equal(finishedReplay.get(matchId)?.getUnit([4, 1])?.getEnergy(), 5);

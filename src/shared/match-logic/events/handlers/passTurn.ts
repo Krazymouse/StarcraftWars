@@ -144,6 +144,10 @@ export const applyPassTurnEvent: ApplyEvent<PassTurnEvent> = (match, event) => {
     nextTurnPlayer.data.COPowerState = "no-power";
 
     if (match.isStarcraft()) {
+      if (nextTurnPlayer.data.slot < lastTurnPlayer.data.slot) {
+        match.turn++;
+      }
+
       delete nextTurnPlayer.data.starcraftScan;
 
       if (turn.starcraftCrystalVictory) {

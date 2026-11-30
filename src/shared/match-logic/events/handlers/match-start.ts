@@ -18,6 +18,7 @@ export function applyMatchStartEvent(match: MatchWrapper) {
   }
 
   const firstPlayer = match.getCurrentTurnPlayer();
+  match.turn = 1;
   firstPlayer.data.funds += firstPlayer.getFundsPerTurn();
 
   if (match.isFogOfWar()) {

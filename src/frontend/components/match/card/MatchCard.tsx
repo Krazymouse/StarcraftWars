@@ -1,4 +1,5 @@
 import { usePlayers } from "frontend/context/players";
+import { trpc } from "frontend/utils/trpc-client";
 import Link from "next/link";
 import { starcraftRuleset } from "shared/schemas/game-version";
 import type { FrontendMatch } from "shared/types/component-data";
@@ -18,6 +19,22 @@ export default function MatchCard({ match, inMatch }: Props) {
   const otherPlayers = match.players.filter((player) => player !== firstPlayer);
   const isStarcraft = match.ruleset === starcraftRuleset;
   const isFull = match.players.length === match.map.numberOfPlayers;
+  const utils = trpc.useUtils();
+
+  const refreshLobby = () => {
+    if (localPlayer !== undefined) {
+      void utils.match.getPlayerMatches.invalidate({ playerId: localPlayer.id });
+    }
+  };
+
+  trpc.action.onEvent.useSubscription(
+    { matchId: match.id, playerId: localPlayer?.id ?? "" },
+    {
+      enabled: isStarcraft && match.state === "setup" && localPlayer !== undefined,
+      onStarted: refreshLobby,
+      onData: refreshLobby,
+    },
+  );
 
   return (
     <div className="@grid @bg-bg-primary @relative">

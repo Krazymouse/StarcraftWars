@@ -15,7 +15,7 @@ Target branch: vertical-slice. Upstream audited revision: 0c5f481c84adfd0b5ef51a
 - [x] M4 player research and effective unit stats.
 - [x] M5 energy and special abilities.
 - [x] M6 commander powers and Crystal victory.
-- [ ] M7 full vertical-slice playtesting.
+- [x] M7 full vertical-slice playtesting.
 
 ## M0 — Establish baseline
 
@@ -80,8 +80,12 @@ Target branch: vertical-slice. Upstream audited revision: 0c5f481c84adfd0b5ef51a
 
 ## M7 — Complete playable slice
 
-Add production-only test map(s), placeholder unit/property art, labels, commander picker and action menus. Run two-player Raynor vs Artanis match including fog and research; verify persistence, reconnect, replay and multiplayer state agreement. Verify no regressions in retained upstream behavior. Use separate art milestone for licensed or original assets, no unauthorized proprietary imports.
-Acceptance: both armies can produce, capture, fight, research, use abilities and powers, and finish a match. Record actual browser/runtime testing; no new commanders until slice works.
+- The StarCraft lobby refreshes when another player changes setup options or the match starts. The match starts on Day 1 and advances the display when play wraps to the next round. Ordered events reconstruct the same day count after a restart.
+- Played Crystal Crossing from an empty lobby with two authenticated Chromium sessions and the regular WebSocket action API. The host set 5,000 starting minerals and enabled fog. Both armies built units, researched and fought. An unseen Observer provided vision for Artanis’s Tempest attack, Charge let a Zealot reach the first Crystal, and Singularity Charge let a Dragoon attack from three tiles away. Both Yamato Cannon and Psionic Storm fired from the canvas menus.
+- Raynor earned Stimpack in combat and used the refreshed action to capture twice on the same turn. Artanis earned Orbital Strike and used it on the center Crystal. Both sides captured Crystals, and Raynor retook the last one and held all three until the Day 10 handoff. The 76 saved events include both power costs and the final Crystal victory.
+- Artanis disconnected during Raynor’s turn and received a fresh board and turn state on reconnect with the same page open. The two players agreed on the result, day count, and the status of all nine units visible to both teams.
+- Fixed the shell quoting in the production start scripts. After the production build passed, a cold `npm start` rebuilt the match from PostgreSQL. Both accounts reopened it in Chromium, and each complete team-filtered snapshot matched its live final snapshot field for field.
+- Chromium opened the seeded Advance Wars match, passed the turn in both directions, and verified an Infantry purchase at 1,000 funds. The standalone legacy damage scenario also ran. All 47 StarCraft tests passed with PostgreSQL integration enabled.
 
 ## Cross-cutting risks and open decisions
 

@@ -137,6 +137,11 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch }: Pro
 
   return (
     <>
+      {starcraft && (
+        <p>
+          {match.map.data.name} · Day {match.turn}
+        </p>
+      )}
       <p>
         {match.isStarcraft() ? "Your minerals" : "Your funds"}: {player.data.funds}
       </p>
