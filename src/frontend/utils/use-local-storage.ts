@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 export const useLocalStorage = (key: string, initialValue: string | null) => {
   const [value, setValueInternal] = useState<string | null>(() => {
@@ -13,15 +13,18 @@ export const useLocalStorage = (key: string, initialValue: string | null) => {
     return item ?? initialValue;
   });
 
-  const setValueExternal = (newValue: string | null) => {
-    setValueInternal(newValue);
+  const setValueExternal = useCallback(
+    (newValue: string | null) => {
+      setValueInternal(newValue);
 
-    if (newValue === null) {
-      window.localStorage.removeItem(key);
-    } else {
-      window.localStorage.setItem(key, newValue);
-    }
-  };
+      if (newValue === null) {
+        window.localStorage.removeItem(key);
+      } else {
+        window.localStorage.setItem(key, newValue);
+      }
+    },
+    [key],
+  );
 
   return [value, setValueExternal] as const;
 };

@@ -119,6 +119,11 @@ Target branch: vertical-slice. Upstream audited revision: 0c5f481c84adfd0b5ef51a
 - The passive side panel shows effective stats, status, weapons, abilities and known research. The compact hover HUD shows unit health, ammunition and energy, along with terrain defense, traversal, ownership, income and capture values. Visible opposing units include observed statistics, and research IDs remain available to their own team.
 - All 52 StarCraft tests passed with PostgreSQL integration enabled. Chromium verified enemy and friendly inspection, upgraded Zealot movement, capture points and capture rate on a Crystal, and dismissal with no gameplay action.
 
+### Profile selection
+
+- The lobby selects the only profile on a signed-in account as soon as it loads. Invalid saved IDs are cleared, and accounts with multiple profiles keep their valid manual selection. Profile data must match the current session, and match mutations still check profile ownership on the server. The joinable list loads from the WebSocket server’s live match index.
+- Chromium registered a new account against the production server, signed in with a stale local profile ID, and joined a hosted lobby immediately. A multi-profile account required a manual selection and retained it on reload.
+
 ## Cross-cutting risks and open decisions
 
 - Existing direct/indirect, capture, transport, fuel and stealth checks are hardcoded to AW IDs; audit all callers, not just the damage function.

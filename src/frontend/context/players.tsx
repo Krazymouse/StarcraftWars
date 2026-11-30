@@ -1,77 +1,63 @@
 import type { Player } from "@prisma/client";
 import { trpc } from "frontend/utils/trpc-client";
 import { useLocalStorage } from "frontend/utils/use-local-storage";
+import { useSession } from "next-auth/react";
 import type { ReactNode } from "react";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo } from "react";
 
-type UserContext =
-  | {
-      ownedPlayers: Player[] | undefined;
-      currentPlayerId: string | null;
-      setCurrentPlayerId: (value: string) => void;
-    }
-  | undefined;
+type UserContext = {
+  ownedPlayers: Player[] | undefined;
+  currentPlayer: Player | undefined;
+  setCurrentPlayerId: (value: string | null) => void;
+};
 
-const playersContext = createContext<UserContext>(undefined);
+const playersContext = createContext<UserContext | undefined>(undefined);
 
 export const ProvidePlayers = ({ children }: { children: ReactNode }) => {
-  const [currentPlayerId, setCurrentPlayerId] = useLocalStorage("currentPlayerId", null);
-
+  const [storedPlayerId, setCurrentPlayerId] = useLocalStorage("currentPlayerId", null);
+  const { data: session } = useSession();
+  const sessionUser = session?.user;
+  const sessionUserId =
+    sessionUser !== undefined && "id" in sessionUser && typeof sessionUser.id === "string"
+      ? sessionUser.id
+      : undefined;
   const { data } = trpc.user.me.useQuery(undefined, {
-    refetchOnReconnect: false, // reduce trpc logging, this data doesn't really need to be refetched automatically
+    enabled: sessionUserId !== undefined,
+    refetchOnReconnect: false,
     refetchOnWindowFocus: false,
   });
 
-  const [user, setUser] = useState<typeof data>();
+  const ownedPlayers =
+    sessionUserId !== undefined &&
+    data?.user !== undefined &&
+    "id" in data.user &&
+    data.user.id === sessionUserId
+      ? data.ownedPlayers
+      : undefined;
+  const storedPlayer = ownedPlayers?.find(({ id }) => id === storedPlayerId);
+  const currentPlayer = storedPlayer ?? (ownedPlayers?.length === 1 ? ownedPlayers[0] : undefined);
 
   useEffect(() => {
-    if (data?.user && data !== user) {
-      setUser(data);
-
-      // const ownedPlayer =
-      const player = data.ownedPlayers.at(0);
-
-      if (player !== undefined && currentPlayerId === "") {
-        setCurrentPlayerId(player.id);
-      }
+    if (ownedPlayers !== undefined && storedPlayerId !== null && storedPlayer === undefined) {
+      setCurrentPlayerId(null);
     }
-  }, [data, currentPlayerId, setCurrentPlayerId, user]);
+  }, [ownedPlayers, setCurrentPlayerId, storedPlayer, storedPlayerId]);
 
-  const userContextValue: UserContext = useMemo(
-    () => ({
-      ownedPlayers: user?.ownedPlayers,
-      currentPlayerId,
-      setCurrentPlayerId,
-    }),
-    [user?.ownedPlayers, currentPlayerId, setCurrentPlayerId],
+  const value = useMemo(
+    () => ({ ownedPlayers, currentPlayer, setCurrentPlayerId }),
+    [ownedPlayers, currentPlayer, setCurrentPlayerId],
   );
 
-  return <playersContext.Provider value={userContextValue}>{children}</playersContext.Provider>;
+  return <playersContext.Provider value={value}>{children}</playersContext.Provider>;
 };
 
 export const usePlayers = () => {
   const user = useContext(playersContext);
-  const ownedPlayers = user?.ownedPlayers;
-  const currentPlayerId = user?.currentPlayerId;
-  const setCurrentPlayerId = user?.setCurrentPlayerId;
-  const currentPlayer = ownedPlayers?.find((p) => p.id === currentPlayerId);
-
-  const setCurrentPlayer = (player: Player) => {
-    if (setCurrentPlayerId) {
-      setCurrentPlayerId(player.id);
-    }
-  };
-
-  const clearLSCurrentPlayer = () => {
-    if (setCurrentPlayerId) {
-      setCurrentPlayerId("");
-    }
-  };
 
   return {
-    ownedPlayers,
-    currentPlayer,
-    setCurrentPlayer,
-    clearLSCurrentPlayer,
+    ownedPlayers: user?.ownedPlayers,
+    currentPlayer: user?.currentPlayer,
+    setCurrentPlayer: (player: Player) => user?.setCurrentPlayerId(player.id),
+    clearLSCurrentPlayer: () => user?.setCurrentPlayerId(null),
   };
 };

@@ -20,7 +20,10 @@ export default function YourMatches() {
     },
   );
 
-  const { data: allMatchesQuery } = trpc.match.getAll.useQuery({ pageNumber: 0 });
+  const { data: allMatchesQuery } = trpc.match.getAll.useQuery(
+    { pageNumber: 0 },
+    { trpc: { ssr: false } },
+  );
 
   const joinableMatchesQuery = allMatchesQuery?.filter(
     (match) =>
