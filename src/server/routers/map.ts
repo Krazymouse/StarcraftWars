@@ -37,6 +37,7 @@ const propertyTileTypes = [
   "commtower",
   "lab",
   "port",
+  "crystal",
 ] satisfies TileType[];
 
 type PropertyStatsType = Record<(typeof propertyTileTypes)[number], number>;

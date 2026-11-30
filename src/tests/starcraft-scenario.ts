@@ -14,7 +14,7 @@ import type { ChangeableTile, PlayerInMatch } from "shared/types/server-match-st
 import { MatchWrapper } from "shared/wrappers/match";
 import { UnitWrapper } from "shared/wrappers/unit";
 
-export function scenario(fogOfWar = false, terrain: [Position, Tile][] = []) {
+export function scenario(fogOfWar = false, terrain: [Position, Tile][] = [], teamMapping = [0, 1]) {
   const tiles: Tile[][] = Array.from({ length: 6 }, () =>
     Array.from({ length: 12 }, () => ({ type: "road", variant: "right-left" })),
   );
@@ -33,11 +33,11 @@ export function scenario(fogOfWar = false, terrain: [Position, Tile][] = []) {
     name: "Combat",
     tiles,
     predeployedUnits: [],
-    numberOfPlayers: 2,
+    numberOfPlayers: teamMapping.length,
     createdAt: new Date(0),
   };
-  const players = [0, 1].map(
-    (slot): PlayerInMatch => ({
+  const players = teamMapping.map(
+    (_, slot): PlayerInMatch => ({
       id: String(slot),
       name: String(slot),
       slot,
@@ -60,7 +60,7 @@ export function scenario(fogOfWar = false, terrain: [Position, Tile][] = []) {
       fogOfWar,
       fundsPerProperty: 50,
       unitCapPerPlayer: 50,
-      teamMapping: [0, 1],
+      teamMapping,
       weatherSetting: "clear",
       bannedUnitTypes: [],
       labUnitTypes: [],

@@ -37,12 +37,13 @@ export type PlayerInMatch = {
   ready?: boolean;
   coId: MatchCommander;
   research?: ResearchId[];
-  status: "alive" | "routed" | "captured";
+  status: "alive" | "routed" | "captured" | "crystals-lost";
   funds: number;
   powerMeter: number;
   timesPowerUsed: number;
   army: Army;
   COPowerState: COPowerState;
+  starcraftScan?: { center: Position; sideLength: number; awaitingDeployment: boolean };
 };
 
 export const createNeutralPlayerInMatch: () => PlayerInMatch = () => {

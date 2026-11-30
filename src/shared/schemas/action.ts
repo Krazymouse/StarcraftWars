@@ -83,6 +83,12 @@ const repairActionSchema = z.object({
 const coPowerActionSchema = z.object({
   type: z.literal("coPower"),
   isSuper: z.boolean(),
+  target: positionSchema.optional(),
+});
+
+const starcraftDeployActionSchema = z.object({
+  type: z.literal("starcraftDeploy"),
+  target: positionSchema.optional(),
 });
 
 const passTurnActionSchema = z.object({
@@ -115,6 +121,7 @@ export const mainActionSchema = z.discriminatedUnion("type", [
   // only as a subaction of move - Function
   unloadNoWaitActionSchema,
   coPowerActionSchema,
+  starcraftDeployActionSchema,
   passTurnActionSchema,
 ]);
 
@@ -134,6 +141,7 @@ export type UnloadNoWaitAction = z.infer<typeof unloadNoWaitActionSchema>;
 export type AttackAction = z.infer<typeof attackActionSchema>;
 export type RepairAction = z.infer<typeof repairActionSchema>;
 export type COPowerAction = z.infer<typeof coPowerActionSchema>;
+export type StarcraftDeployAction = z.infer<typeof starcraftDeployActionSchema>;
 export type PassTurnAction = z.infer<typeof passTurnActionSchema>;
 
 export type ResearchAction = z.infer<typeof researchActionSchema>;

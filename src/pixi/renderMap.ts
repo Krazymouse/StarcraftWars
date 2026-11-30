@@ -3,7 +3,7 @@ import type { FrontendUnit } from "frontend/components/match/FrontendUnit";
 import type { SpriteAnimationKeys } from "frontend/components/match/getSpritesheetData";
 import type { ChangeableTileWithSprite } from "frontend/components/match/types";
 import type { Resource } from "pixi.js";
-import { AnimatedSprite, Container, Sprite, Texture } from "pixi.js";
+import { AnimatedSprite, Container, Graphics, Sprite, Texture } from "pixi.js";
 import type { Position } from "shared/schemas/position";
 import type { Tile } from "shared/schemas/tile";
 import type { ChangeableTile } from "shared/types/server-match-state";
@@ -31,8 +31,11 @@ function getTileSprite(
     return new Sprite(spriteSheets.neutral.textures[`${spriteName}.png`]);
   }
 
+  const propertyArt = tile.type === "crystal" ? "city" : tile.type;
+
   if (tile.playerSlot === -1) {
-    return new Sprite(spriteSheets.neutral.textures[tile.type + "-0.png"]);
+    const neutralArt = match.isStarcraft() && propertyArt === "hq" ? "city" : propertyArt;
+    return new Sprite(spriteSheets.neutral.textures[neutralArt + "-0.png"]);
   }
 
   const player = match.getPlayerBySlot(tile.playerSlot);
@@ -43,7 +46,7 @@ function getTileSprite(
 
   // for some reason pixi's spritesheet type doesn't index the generic properly, hence overwriting.
   const animations = spriteSheets[player.data.army].animations as AnimationsProperty;
-  const tileSprite = new AnimatedSprite(animations[tile.type]);
+  const tileSprite = new AnimatedSprite(animations[propertyArt]);
   tileSprite.animationSpeed = 0.04;
   tileSprite.play();
 
@@ -70,6 +73,16 @@ export function renderMap(
       tileSprite.x = x * baseTileSize;
       tileSprite.y = (y + 1) * baseTileSize;
       tileSprite.zIndex = y;
+
+      if (tile.type === "crystal") {
+        const crystal = new Graphics();
+        crystal.lineStyle(1, 0xf4dcff);
+        crystal.beginFill(0x9b48d8);
+        crystal.drawPolygon([8, -17, 13, -12, 8, -7, 3, -12]);
+        crystal.endFill();
+        tileSprite.addChild(crystal);
+      }
+
       mapContainer.addChild(tileSprite);
 
       if ("sprite" in tile) {

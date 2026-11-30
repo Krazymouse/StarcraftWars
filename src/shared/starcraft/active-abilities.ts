@@ -156,6 +156,7 @@ export function prepareStarcraftAbility(
   const energy = caster.getEnergy();
   const event: StarcraftAbilityEvent = {
     ...action,
+    chargeMeter: true,
     ...(cost === 0 || energy === null ? {} : { energy: energy - cost }),
     affected: [],
   };

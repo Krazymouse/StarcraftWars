@@ -1,5 +1,6 @@
 import { DispatchableError } from "shared/DispatchedError";
 import type { COPowerAction } from "shared/schemas/action";
+import { applyStarcraftPower, prepareStarcraftPower } from "shared/starcraft/powers";
 import type { COPowerEvent } from "shared/types/events";
 import type { MatchWrapper } from "shared/wrappers/match";
 import type { COProperties } from "../../co";
@@ -8,6 +9,15 @@ import type { MainActionToEvent } from "../handler-types";
 
 export const coPowerActionToEvent: MainActionToEvent<COPowerAction> = (match, action) => {
   const player = match.getCurrentTurnPlayer();
+
+  if (match.isStarcraft()) {
+    return prepareStarcraftPower(player, action);
+  }
+
+  if (action.target !== undefined) {
+    throw new DispatchableError("This power activates without a target");
+  }
+
   const powerType: keyof COProperties["powers"] = action.isSuper ? "superCOPower" : "COPower";
 
   if (player.data.COPowerState !== "no-power") {
@@ -39,6 +49,12 @@ export const coPowerActionToEvent: MainActionToEvent<COPowerAction> = (match, ac
 
 export const applyCOPowerEvent = (match: MatchWrapper, event: COPowerEvent) => {
   const player = match.getCurrentTurnPlayer();
+
+  if (match.isStarcraft()) {
+    applyStarcraftPower(player, event);
+    return;
+  }
+
   const COProperties = getCOProperties(player.getAdvanceWarsCommander());
   const powerType: keyof COProperties["powers"] = event.isSuper ? "superCOPower" : "COPower";
   const power = COProperties.powers[powerType];

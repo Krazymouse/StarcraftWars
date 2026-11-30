@@ -16,6 +16,7 @@ const propertyByTile = {
   city: "mineralOutpost",
   lab: "researchLab",
   commtower: "communicationsTower",
+  crystal: "crystal",
 } as const satisfies Record<PropertyTileType, keyof typeof properties>;
 
 export function getStarcraftProperty(type: PropertyTileType) {
@@ -42,6 +43,7 @@ const terrainByTile = {
   city: "property",
   lab: "property",
   commtower: "property",
+  crystal: "property",
   hq: "hq",
 } as const satisfies Record<TileType, keyof typeof terrains>;
 

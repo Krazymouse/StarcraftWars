@@ -24,6 +24,10 @@ export class TeamWrapper {
 
   isPositionVisible(position: Position) {
     if (this.match.isFogOfWar()) {
+      if (this.isWithinStarcraftScan(position)) {
+        return true;
+      }
+
       if (this.vision === null) {
         this.vision = new Vision(this); // that should not happen, but whatever
       }
@@ -33,6 +37,18 @@ export class TeamWrapper {
 
     // in clear weather all positions are visible
     return true;
+  }
+
+  isWithinStarcraftScan([x, y]: Position) {
+    return this.players.some(({ data }) => {
+      const scan = data.starcraftScan;
+      return (
+        data.status === "alive" &&
+        scan !== undefined &&
+        Math.abs(x - scan.center[0]) * 2 < scan.sideLength &&
+        Math.abs(y - scan.center[1]) * 2 < scan.sideLength
+      );
+    });
   }
 
   getUnits() {
@@ -95,7 +111,7 @@ export class TeamWrapper {
       return nearby;
     }
 
-    if (!this.match.isFogOfWar()) {
+    if (!this.match.isFogOfWar() || this.isWithinStarcraftScan(targetPosition)) {
       return true;
     }
 

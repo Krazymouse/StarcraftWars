@@ -1,6 +1,7 @@
 import { DispatchableError } from "shared/DispatchedError";
 import { getFinalPositionSafe } from "shared/schemas/position";
 import { applyResearchPurchase } from "shared/starcraft/research-purchase";
+import { applyStarcraftDeployment } from "shared/starcraft/powers";
 import {
   applyStarcraftAttack,
   applyStarcraftCapture,
@@ -48,6 +49,10 @@ export const applyMainEventToMatch = (
     }
     case "coPower": {
       applyCOPowerEvent(match, event);
+      break;
+    }
+    case "starcraftDeploy": {
+      applyStarcraftDeployment(match.getCurrentTurnPlayer(), event);
       break;
     }
     case "passTurn": {

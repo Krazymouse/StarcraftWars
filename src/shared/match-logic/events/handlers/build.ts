@@ -175,7 +175,7 @@ export const applyBuildEvent = (match: MatchWrapper, event: BuildEvent) => {
     throw new Error("The build event's unit belongs to a different ruleset");
   }
 
-  const unit = createUnitFromBuildEvent(player, event);
-  player.addUnwrappedUnit(unit);
+  const unit = player.addUnwrappedUnit(createUnitFromBuildEvent(player, event));
   player.data.funds -= event.cost ?? unitPropertiesMap[event.unitType].cost;
+  return unit;
 };

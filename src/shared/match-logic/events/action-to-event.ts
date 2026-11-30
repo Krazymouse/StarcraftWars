@@ -3,6 +3,7 @@ import type { MainAction, MoveAction } from "shared/schemas/action";
 import { getFinalPositionSafe } from "shared/schemas/position";
 import { prepareResearchPurchase } from "shared/starcraft/research-purchase";
 import { prepareStarcraftSubEvent } from "shared/starcraft/actions";
+import { prepareStarcraftDeployment } from "shared/starcraft/powers";
 import type {
   MainEventsWithoutSubEvents,
   MainEventWithSubEvents,
@@ -27,8 +28,8 @@ export const validateMainActionAndToEvent = (
 ): MainEventsWithoutSubEvents => {
   if (
     !match.isStarcraft() &&
-    action.type === "move" &&
-    action.subAction.type === "starcraftAbility"
+    (action.type === "starcraftDeploy" ||
+      (action.type === "move" && action.subAction.type === "starcraftAbility"))
   ) {
     throw new DispatchableError("This action requires StarCraft rules");
   }
@@ -38,12 +39,22 @@ export const validateMainActionAndToEvent = (
     action.type !== "build" &&
     action.type !== "research" &&
     action.type !== "passTurn" &&
+    action.type !== "coPower" &&
+    action.type !== "starcraftDeploy" &&
     !(
       action.type === "move" &&
       ["wait", "attack", "ability", "starcraftAbility"].includes(action.subAction.type)
     )
   ) {
     throw new DispatchableError("This action is unavailable for StarCraft");
+  }
+
+  if (
+    match.isStarcraft() &&
+    match.getCurrentTurnPlayer().data.starcraftScan?.awaitingDeployment === true &&
+    action.type !== "starcraftDeploy"
+  ) {
+    throw new DispatchableError("Choose or skip the pending Orbital Command deployment");
   }
 
   switch (action.type) {
@@ -59,6 +70,8 @@ export const validateMainActionAndToEvent = (
       return moveActionToEvent(match, action);
     case "coPower":
       return coPowerActionToEvent(match, action);
+    case "starcraftDeploy":
+      return prepareStarcraftDeployment(match.getCurrentTurnPlayer(), action);
     case "passTurn":
       return passTurnActionToEvent(match, action);
     default:

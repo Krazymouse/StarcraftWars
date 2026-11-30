@@ -2,6 +2,7 @@ import { getDistance, isSamePosition, type Position } from "shared/schemas/posit
 import type { UnitWrapper } from "shared/wrappers/unit";
 import { getBaseDamage } from "./damage-matrix";
 import { getStarcraftDefenseStars } from "./map-tiles";
+import { getStarcraftPowerAttackBonus, getStarcraftPowerDefenseBonus } from "./powers";
 import { isStarcraftUnitId, unitBaseAttack } from "./unit-registry";
 
 function weaponDamage(
@@ -67,14 +68,13 @@ export function starcraftDamage(
   defense: number,
   stars: number,
   luck: number,
+  attack = unitBaseAttack,
 ): number {
   const effectiveDefense = Math.min(190, defense + stars * Math.ceil(defenderHP / 10));
   return Math.max(
     1,
     Math.floor(
-      ((base * unitBaseAttack + luck * 100) *
-        Math.ceil(attackerHP / 10) *
-        (200 - effectiveDefense)) /
+      ((base * attack + luck * 100) * Math.ceil(attackerHP / 10) * (200 - effectiveDefense)) /
         100000,
     ),
   );
@@ -82,6 +82,7 @@ export function starcraftDamage(
 
 function hit(
   base: number,
+  attacker: UnitWrapper,
   attackerHP: number,
   defender: UnitWrapper,
   defenderPosition: Position,
@@ -99,7 +100,15 @@ function hit(
       : getStarcraftDefenseStars(defender.match.getTile(defenderPosition).type);
   return Math.min(
     defender.getHP(),
-    starcraftDamage(base, attackerHP, defender.getHP(), unit.defense, stars, luck),
+    starcraftDamage(
+      base,
+      attackerHP,
+      defender.getHP(),
+      unit.defense + getStarcraftPowerDefenseBonus(defender.player),
+      stars,
+      luck,
+      unitBaseAttack + getStarcraftPowerAttackBonus(attacker.player),
+    ),
   );
 }
 
@@ -117,7 +126,14 @@ export function getStarcraftCombatOutcome(
     return null;
   }
 
-  const damage = hit(base, attacker.getHP(), defender, defender.data.position, attackLuck);
+  const damage = hit(
+    base,
+    attacker,
+    attacker.getHP(),
+    defender,
+    defender.data.position,
+    attackLuck,
+  );
   const remainingHP = defender.getHP() - damage;
   const counterBase = weaponDamage(defender, attacker, distance, false);
   const counterDamage =
@@ -125,7 +141,7 @@ export function getStarcraftCombatOutcome(
     counterBase !== null &&
     (!attacker.isStarcraftCloaked() ||
       defender.player.team.canSeeStarcraftUnit(attacker, attacker, from))
-      ? hit(counterBase, remainingHP, attacker, from, counterLuck)
+      ? hit(counterBase, defender, remainingHP, attacker, from, counterLuck)
       : null;
 
   return { damage, counterDamage };

@@ -146,7 +146,8 @@ export class PlayerInMatchWrapper {
       return;
     }
 
-    this.data.powerMeter = Math.min(value, this.getMaxPowerMeter());
+    const charge = this.match.isStarcraft() ? this.data.powerMeter + value : value;
+    this.data.powerMeter = Math.min(charge, this.getMaxPowerMeter());
   }
 
   owns(tileOrUnit: Tile | ChangeableTile | UnitWrapper): boolean {

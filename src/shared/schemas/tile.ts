@@ -12,12 +12,21 @@ export const isUnitProducingProperty = (tile: Tile | ChangeableTile): tile is Pr
 export const willBeChangeableTile = (
   tile: Tile,
 ): tile is PropertyTile | UnusedSiloTile | PipeSeamTile =>
-  ["city", "base", "airport", "port", "lab", "commtower", "hq", "unusedSilo", "pipeSeam"].includes(
-    tile.type,
-  );
+  [
+    "city",
+    "base",
+    "airport",
+    "port",
+    "lab",
+    "commtower",
+    "hq",
+    "crystal",
+    "unusedSilo",
+    "pipeSeam",
+  ].includes(tile.type);
 
 export const propertyTileSchema = z.object({
-  type: z.enum(["base", "airport", "port", "hq", "lab", "commtower", "city"]),
+  type: z.enum(["base", "airport", "port", "hq", "lab", "commtower", "city", "crystal"]),
   playerSlot: playerSlotForPropertiesSchema,
 });
 export type PropertyTile = z.infer<typeof propertyTileSchema>;

@@ -6,11 +6,13 @@ import { setupApp } from "pixi/setupApp";
 import { useEffect, useRef } from "react";
 import type { MainAction } from "shared/schemas/action";
 import type { Position } from "shared/schemas/position";
+import { canChooseDeploymentCenter, getPowerCross } from "shared/starcraft/powers";
 import type { MatchWrapper } from "shared/wrappers/match";
 import type { PlayerInMatchWrapper } from "shared/wrappers/player-in-match";
 import type { FrontendUnit } from "../../frontend/components/match/FrontendUnit";
 import type { ChangeableTileWithSprite } from "../../frontend/components/match/types";
 import { handleClick, handleHover } from "../../pixi/handleClick";
+import { createTilesContainer } from "../../pixi/interactiveTileFunctions";
 import type { PathNode } from "../../pixi/show-pathing";
 import { trpcActions } from "../../pixi/trpcActions";
 import type { UnitWrapper } from "../../shared/wrappers/unit";
@@ -22,6 +24,8 @@ export const usePixi = (
   player: PlayerInMatchWrapper,
   eventTrigger: number,
   openResearchLab: (position: Position) => void,
+  powerTargetMode: "strike" | "deployment" | null,
+  clearStrikeTarget: () => void,
 ) => {
   //containers holding pixi elements
   const pixiHostRef = useRef<HTMLDivElement | null>(null);
@@ -74,6 +78,20 @@ export const usePixi = (
     };
 
     const onTileClick = async (pos: Position) => {
+      if (powerTargetMode === "strike") {
+        await sendAction({ type: "coPower", isSuper: false, target: pos });
+        clearStrikeTarget();
+        return;
+      }
+
+      if (powerTargetMode === "deployment") {
+        if (canChooseDeploymentCenter(player, pos)) {
+          await sendAction({ type: "starcraftDeploy", target: pos });
+        }
+
+        return;
+      }
+
       if (
         mapContainerRef.current !== null &&
         unitContainerRef.current !== null &&
@@ -98,6 +116,25 @@ export const usePixi = (
     };
 
     const onTileHover = async (pos: Position) => {
+      if (powerTargetMode !== null) {
+        const mapLayer = mapContainerRef.current;
+        mapLayer?.getChildByName("powerTargetPreview")?.destroy({ children: true });
+
+        if (powerTargetMode === "strike" || canChooseDeploymentCenter(player, pos)) {
+          const positions = getPowerCross(pos).filter((tile) => !match.map.isOutOfBounds(tile));
+          const preview = createTilesContainer(
+            positions,
+            powerTargetMode === "strike" ? "#f07968" : "#5adde4",
+            1000,
+            "powerTargetPreview",
+          );
+          preview.eventMode = "none";
+          mapLayer?.addChild(preview);
+        }
+
+        return;
+      }
+
       if (
         mapContainerRef.current !== null &&
         unitContainerRef.current !== null &&
@@ -133,13 +170,39 @@ export const usePixi = (
     interactiveContainerRef.current = interactiveContainer;
     mapContainerRef.current.eventMode = "static";
 
+    if (player.team.players.some(({ data }) => data.starcraftScan !== undefined)) {
+      const scanned: Position[] = [];
+
+      for (let y = 0; y < match.map.height; y++) {
+        for (let x = 0; x < match.map.width; x++) {
+          if (player.team.isWithinStarcraftScan([x, y])) {
+            scanned.push([x, y]);
+          }
+        }
+      }
+
+      const overlay = createTilesContainer(scanned, "#65bdf7", 998);
+      overlay.eventMode = "none";
+      overlay.alpha = 0.6;
+      mapContainer.addChild(overlay);
+    }
+
     return () => {
       currentUnitClickedRef.current = null;
       moveTilesRef.current = null;
       pathRef.current = null;
       app.destroy(true, { children: true });
     };
-  }, [eventTrigger, match, mutateAsync, openResearchLab, player, spriteSheets]);
+  }, [
+    clearStrikeTarget,
+    eventTrigger,
+    match,
+    mutateAsync,
+    openResearchLab,
+    player,
+    powerTargetMode,
+    spriteSheets,
+  ]);
 
   return { pixiHostRef, actionError: actionMutation.error?.message };
 };

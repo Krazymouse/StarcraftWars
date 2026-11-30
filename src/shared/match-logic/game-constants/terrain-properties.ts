@@ -191,6 +191,7 @@ export const terrainProperties: Record<TileType, TileProperties> = {
   },
   lab: buildingTileProperties,
   commtower: buildingTileProperties,
+  crystal: buildingTileProperties,
   unusedSilo: buildingTileProperties,
   usedSilo: buildingTileProperties,
 };

@@ -12,6 +12,7 @@ import type {
   RepairAction,
   ResearchAction,
   StarcraftAbilityAction,
+  StarcraftDeployAction,
   UnloadNoWaitAction,
   UnloadWaitAction,
   WaitAction,
@@ -22,6 +23,7 @@ import type { PlayerSlot } from "shared/schemas/player-slot";
 import type { Position } from "shared/schemas/position";
 import type { WWUnit } from "shared/schemas/unit";
 import type { Weather } from "shared/schemas/weather";
+import type { StarcraftUnitId } from "shared/starcraft/unit-registry";
 import type { CapturableTile, PlayerInMatch } from "./server-match-state";
 
 /** player slot 0 implicity starts */
@@ -59,6 +61,8 @@ export type AttackEvent = {
     concuss?: true;
     energyRecoveryOnHandoff?: true;
     cloakUpkeepOnHandoff?: true;
+    handoff?: Turn;
+    chargeMeter?: true;
   };
   /**
    * The new attacker HP after the attack.
@@ -72,6 +76,18 @@ export type AttackEvent = {
 export type COPowerEvent = COPowerAction & {
   /** used for rachel, von-bolt and sturm SCOPs */
   positions?: Position[];
+  starcraft?: {
+    cost: number;
+    effect:
+      | { type: "refresh" | "strike"; units: { position: Position; hp: number }[] }
+      | { type: "scanAndDeploy"; center: Position; sideLength: number }
+      | { type: "alliedDefense" };
+  };
+};
+
+export type StarcraftDeployEvent = StarcraftDeployAction & {
+  unitType: StarcraftUnitId;
+  positions: Position[];
 };
 
 type WithPlayer = {
@@ -99,6 +115,7 @@ export type Turn = WithElimination<"all-units-crashed"> & {
   newWeather: Weather | null;
   starcraftEnergyRecovery?: true;
   starcraftCloakUpkeep?: true;
+  starcraftCrystalVictory?: true;
 };
 
 export type PassTurnEvent = PassTurnAction & { turns: Turn[] };
@@ -113,6 +130,7 @@ export type StarcraftAbilityEvent = StarcraftAbilityAction & {
   cloaked?: boolean;
   affected: { position: Position; hp: number; damage?: number }[];
   eliminatedSlot?: PlayerSlot;
+  chargeMeter?: true;
 };
 
 export type DeleteEvent = DeleteAction & WithElimination<`all-units-destroyed`>;
@@ -134,6 +152,7 @@ type MainEventsWithoutMoveEvent =
   | UnloadNoWaitEvent
   | PlayerEliminatedEvent
   | COPowerEvent
+  | StarcraftDeployEvent
   | PassTurnEvent
   | BuildEvent
   | ResearchEvent

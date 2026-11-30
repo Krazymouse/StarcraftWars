@@ -30,7 +30,10 @@ export default function CreateMatch({ currentPlayer, setCurrentPlayer }: Props) 
   const [fogOfWar, setFogOfWar] = useState(false);
 
   const players = ownedPlayers?.map((player) => ({ label: player.name, value: player.id })) ?? [];
-  const maps = mapQuery?.filter((map) => !isStarcraft || map.productionOnly) ?? [];
+  const maps =
+    mapQuery?.filter((map) =>
+      isStarcraft ? map.productionOnly : map.propertyStats.crystal === 0,
+    ) ?? [];
   const map = maps.find((candidate) => candidate.id === mapId) ?? maps[0];
   const validMinerals = [startingFunds, fundsPerProperty].every(
     (funds) => Number.isSafeInteger(funds) && funds >= 0,

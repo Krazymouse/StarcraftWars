@@ -7,6 +7,8 @@ import { armySchema } from "shared/schemas/army";
 import { matchCommanderSchema } from "shared/schemas/co";
 import { starcraftRuleset } from "shared/schemas/game-version";
 import { matchRulesSchema } from "shared/schemas/match-rules";
+import type { PropertyTile } from "shared/schemas/tile";
+import { crystalVictoryCount } from "shared/starcraft/crystals";
 import { z } from "zod";
 import { matchToFrontend, validateMatchCommander } from "./util";
 
@@ -28,6 +30,26 @@ export const createMatchProcedure = playerBaseProcedure
         : { name: "andy", version: "AW2" });
 
     validateMatchCommander(isStarcraft, coId);
+
+    const crystals = ctx.map.tiles
+      .flat()
+      .filter((tile): tile is PropertyTile => tile.type === "crystal");
+
+    if (crystals.length > 0) {
+      if (!isStarcraft) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Crystal maps require StarCraft" });
+      }
+
+      if (
+        crystals.length !== crystalVictoryCount ||
+        crystals.some((tile) => tile.playerSlot !== -1)
+      ) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "A Crystal map must start with three neutral Crystals",
+        });
+      }
+    }
 
     if (isStarcraft) {
       const { numberOfPlayers, predeployedUnits } = ctx.map;

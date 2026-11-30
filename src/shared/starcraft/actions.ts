@@ -13,6 +13,8 @@ import type {
 import type { MatchWrapper } from "shared/wrappers/match";
 import { prepareStarcraftAbility } from "./active-abilities";
 import { getStarcraftCombatOutcome } from "./combat";
+import { getStarcraftTurn } from "./crystals";
+import { chargeStarcraftDamage } from "./powers";
 import { research } from "./research";
 import { canStarcraftCapture, getStarcraftCaptureRemaining } from "./logistics";
 
@@ -68,6 +70,11 @@ export function prepareStarcraftSubEvent(
       const defeated = defenderHP === 0 ? defender : attackerHP === 0 ? attacker : undefined;
       const eliminatedSlot =
         defeated?.player.getUnits().length === 1 ? defeated.data.playerSlot : undefined;
+      const nextPlayer =
+        eliminatedSlot === attacker.data.playerSlot &&
+        !isStarcraftFinalElimination(match, eliminatedSlot)
+          ? attacker.player.getNextAlivePlayer()
+          : null;
 
       return {
         ...subAction,
@@ -75,6 +82,7 @@ export function prepareStarcraftSubEvent(
         ...(attackerHP === undefined ? {} : { attackerHP }),
         starcraft: {
           attackLuck,
+          chargeMeter: true,
           ...(attackerHP === undefined ? {} : { counterLuck }),
           ...(eliminatedSlot === undefined ? {} : { eliminatedSlot }),
           ...(defenderHP > 0 &&
@@ -82,9 +90,7 @@ export function prepareStarcraftSubEvent(
           attacker.player.data.research?.includes("R007") === true
             ? { concuss: true }
             : {}),
-          ...(eliminatedSlot === attacker.data.playerSlot
-            ? { energyRecoveryOnHandoff: true, cloakUpkeepOnHandoff: true }
-            : {}),
+          ...(nextPlayer === null ? {} : { handoff: getStarcraftTurn(nextPlayer, eliminatedSlot) }),
         },
       };
     }
@@ -103,6 +109,14 @@ export function applyStarcraftAttack(
   const attacker = match.getUnitOrThrow(getFinalPositionSafe(move.path));
   const defender = match.getUnitOrThrow(event.defenderPosition);
 
+  if (event.starcraft?.chargeMeter) {
+    chargeStarcraftDamage(attacker, defender, defender.getHP() - event.defenderHP);
+
+    if (event.attackerHP !== undefined) {
+      chargeStarcraftDamage(defender, attacker, attacker.getHP() - event.attackerHP);
+    }
+  }
+
   attacker.useOneAmmo();
   defender.setHp(event.defenderHP);
 
@@ -116,10 +130,12 @@ export function applyStarcraftAttack(
   }
 
   if (event.starcraft?.eliminatedSlot !== undefined) {
-    eliminateStarcraftPlayer(match, event.starcraft.eliminatedSlot, "routed", {
+    const handoff = event.starcraft.handoff ?? {
+      newWeather: null,
       starcraftEnergyRecovery: event.starcraft.energyRecoveryOnHandoff,
       starcraftCloakUpkeep: event.starcraft.cloakUpkeepOnHandoff,
-    });
+    };
+    eliminateStarcraftPlayer(match, event.starcraft.eliminatedSlot, "routed", handoff);
   }
 }
 
@@ -138,8 +154,14 @@ export function applyStarcraftSpecialAbility(
     caster.setStarcraftCloaked(event.cloaked);
   }
 
-  for (const { position, hp } of event.affected) {
-    match.getUnitOrThrow(position).setHp(hp);
+  for (const { position, hp, damage } of event.affected) {
+    const target = match.getUnitOrThrow(position);
+
+    if (event.chargeMeter && damage !== undefined) {
+      chargeStarcraftDamage(caster, target, damage);
+    }
+
+    target.setHp(hp);
   }
 
   if (event.eliminatedSlot !== undefined) {
@@ -196,7 +218,7 @@ function eliminateStarcraftPlayer(
   match: MatchWrapper,
   slot: number,
   reason: "routed" | "captured",
-  handoff?: Pick<Turn, "starcraftEnergyRecovery" | "starcraftCloakUpkeep">,
+  handoff: Turn = { newWeather: null },
 ) {
   const player = match.getPlayerBySlot(slot);
 
@@ -205,6 +227,8 @@ function eliminateStarcraftPlayer(
   }
 
   player.data.status = reason;
+  player.data.COPowerState = "no-power";
+  delete player.data.starcraftScan;
 
   for (const unit of player.getUnits()) {
     unit.remove();
@@ -225,7 +249,7 @@ function eliminateStarcraftPlayer(
   } else if (player.data.hasCurrentTurn === true) {
     applyPassTurnEvent(match, {
       type: "passTurn",
-      turns: [{ newWeather: null, ...handoff }],
+      turns: [handoff],
     });
   }
 }

@@ -4,6 +4,7 @@ import type { PassTurnAction } from "shared/schemas/action";
 import type { PassTurnEvent, Turn } from "shared/types/events";
 import type { PlayerInMatchWrapper } from "shared/wrappers/player-in-match";
 import { recoverStarcraftEnergy } from "shared/starcraft/active-abilities";
+import { finishCrystalVictory, getStarcraftTurn } from "shared/starcraft/crystals";
 import { repairStarcraftUnit } from "shared/starcraft/logistics";
 import type { UnitWrapper } from "shared/wrappers/unit";
 import type { ApplyEvent, MainActionToEvent } from "../handler-types";
@@ -37,14 +38,13 @@ function getNewWeather(nextTurnPlayer: PlayerInMatchWrapper): Turn["newWeather"]
 
 export const passTurnActionToEvent: MainActionToEvent<PassTurnAction> = (match, action) => {
   if (match.isStarcraft()) {
-    if (match.getCurrentTurnPlayer().getNextAlivePlayer() === null) {
+    const nextPlayer = match.getCurrentTurnPlayer().getNextAlivePlayer();
+
+    if (nextPlayer === null) {
       throw new DispatchableError("No other player can take a turn");
     }
 
-    return {
-      type: "passTurn",
-      turns: [{ newWeather: null, starcraftEnergyRecovery: true, starcraftCloakUpkeep: true }],
-    };
+    return { type: "passTurn", turns: [getStarcraftTurn(nextPlayer)] };
   }
 
   const turns: Turn[] = [];
@@ -144,6 +144,13 @@ export const applyPassTurnEvent: ApplyEvent<PassTurnEvent> = (match, event) => {
     nextTurnPlayer.data.COPowerState = "no-power";
 
     if (match.isStarcraft()) {
+      delete nextTurnPlayer.data.starcraftScan;
+
+      if (turn.starcraftCrystalVictory) {
+        finishCrystalVictory(nextTurnPlayer.team);
+        return;
+      }
+
       nextTurnPlayer.data.funds += nextTurnPlayer.getFundsPerTurn();
       unwaitUnits(nextTurnPlayer);
 

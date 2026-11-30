@@ -146,6 +146,10 @@ export const mainEventToEmittables = (
   const spectatorTeam = new TeamWrapper([], match, -1);
   const teamsWithSpectator = [...match.teams, spectatorTeam];
 
+  if (match.isStarcraft() && event.type === "coPower") {
+    return teamsWithSpectator.map(() => undefined);
+  }
+
   switch (event.type) {
     case "move": {
       // the move has already been applied to match !
@@ -240,7 +244,8 @@ export const mainEventToEmittables = (
       });
     }
     case "research":
-      // StarCraft delivers team-filtered snapshots after purchases.
+    case "starcraftDeploy":
+      // StarCraft delivers team-filtered snapshots for these actions.
       return teamsWithSpectator.map(() => undefined);
     case "build": {
       // NOTE: THIS IS JUST FOR TESTING

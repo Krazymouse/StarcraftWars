@@ -32,7 +32,9 @@ export const matchToFrontend = (match: MatchWrapper) => ({
 });
 
 export function redactStarcraftPlayer(player: PlayerInMatch): PlayerInMatch {
-  return { ...player, funds: 0, research: [], powerMeter: 0 };
+  const redacted = { ...player, funds: 0, research: [], powerMeter: 0 };
+  delete redacted.starcraftScan;
+  return redacted;
 }
 
 export function validateMatchCommander(isStarcraft: boolean, coId: MatchCommander) {

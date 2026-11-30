@@ -69,7 +69,9 @@ async function persistStarcraftAction(match: MatchWrapper, event: MainEventWithS
           ? subEvent.eliminatedSlot
           : undefined;
   const endsMatch =
-    eliminatedSlot !== undefined && isStarcraftFinalElimination(match, eliminatedSlot);
+    (eliminatedSlot !== undefined && isStarcraftFinalElimination(match, eliminatedSlot)) ||
+    (event.type === "passTurn" && event.turns.some((turn) => turn.starcraftCrystalVictory)) ||
+    (subEvent?.type === "attack" && subEvent.starcraft?.handoff?.starcraftCrystalVictory === true);
   const visibleBefore = match.teams.map((team) =>
     JSON.stringify(starcraftBoardForTeam(match, team)),
   );
@@ -94,6 +96,8 @@ async function persistStarcraftAction(match: MatchWrapper, event: MainEventWithS
   match.teams.forEach((team, index) => {
     if (
       event.type === "passTurn" ||
+      event.type === "coPower" ||
+      (event.type === "starcraftDeploy" && team === match.getCurrentTurnPlayer().team) ||
       (event.type === "research" &&
         team.players.some((player) => player.data.slot === event.playerSlot)) ||
       eliminatedSlot !== undefined ||

@@ -14,7 +14,8 @@ Target branch: vertical-slice. Upstream audited revision: 0c5f481c84adfd0b5ef51a
 - [x] M3 conventional combat, logistics, capture, and basic victory.
 - [x] M4 player research and effective unit stats.
 - [x] M5 energy and special abilities.
-- [ ] M6–M7 powers, crystals, and full playtesting.
+- [x] M6 commander powers and Crystal victory.
+- [ ] M7 full vertical-slice playtesting.
 
 ## M0 — Establish baseline
 
@@ -71,8 +72,11 @@ Target branch: vertical-slice. Upstream audited revision: 0c5f481c84adfd0b5ef51a
 
 ## M6 — Commander powers and victory
 
-Inspect co.ts, co-hooks.ts, player-in-match.ts, coPower.ts. Implement shared normal/super charge rules, rising costs, retained surplus, no self/CO damage charge, no charging while own power active, stacking bonuses. Support targeted power event payloads with server validation; scan and spawning must be deterministic and fog-safe. Implement four powers exactly as GDD section 3. Document provisional Orbital Command occupancy, cap, tie-breaking and readiness handling. Add three-crystal objective with next-turn check; document open team timing and crystal details.
-Acceptance: Stimpack skip at <=2 HP, refresh and double capture; Orbital Command scan and cross spawn; Orbital Strike nonlethal and no friendly fire; Shield Overcharge owner/allied bonus duration and defense cap. Test charge, turn expiry, victory timing, invalid targets and replay.
+- The match controls show the current charge and both power costs. Attack, counterattack, and unit-ability events award charge from actual enemy HP lost. Activation spends the current cost, keeps the surplus, raises the next cost by 20% of the starting price up to 2×, and pauses owner charge until the owner’s next turn.
+- Stimpack spends 2 HP to refresh eligible Raynor infantry above 2 HP, including newly built units and units that already captured. Orbital Command scans before Raynor chooses a visible deployment center or skips. Orbital Strike can target fog and damages enemies nonlethally in the cross. Shield Overcharge adds 30 defense points to its team. All powers add the approved owner attack and defense bonuses until the start of the owner’s next turn. Conventional damage uses the 190% defense cap after bonuses and terrain.
+- Crystal Crossing is a seeded two-player StarCraft map with three neutral Crystals. The canvas marks them with a purple diamond, and the match controls display the allied ownership count. Each Crystal can be captured and retaken using 20 capture points. A team that still owns all three at the start of its next turn wins. Conventional victory conditions also apply to Crystal maps.
+- **Provisional defaults** in GDD §10 cover fractional charge and overflow, the meaning of a second capture, Orbital Command scoring and deployment order, and allied Crystal timing. Match events store the power cost, scan and deployment outcomes, and the Crystal win. New damage events opt into meter updates. Earlier events retain their original charge and turn behavior. Existing Prisma JSON fields store these changes without a schema migration.
+- All 47 StarCraft tests passed with PostgreSQL integration enabled. Chromium used Orbital Command and Orbital Strike, captured all three Crystals, and verified the next-turn result for both players and after reload. The browser fixtures used seeded charge and an in-progress Crystal capture to reach these actions.
 
 ## M7 — Complete playable slice
 
