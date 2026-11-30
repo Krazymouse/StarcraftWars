@@ -48,7 +48,10 @@ void test(
       data: { name: fixtureName, numberOfPlayers: 2, tiles, predeployedUnits: [] },
     });
     const auth = appRouter.createCaller({
-      session: { user: { ...{ id: user.id }, name: fixtureName }, expires: new Date(Date.now() + 60000).toISOString() },
+      session: {
+        user: { ...{ id: user.id }, name: fixtureName },
+        expires: new Date(Date.now() + 60000).toISOString(),
+      },
       req: undefined,
       res: undefined,
     });
@@ -166,6 +169,8 @@ void test(
         const raynorState = await auth.match.full(raynorInput);
         assert.equal(raynorState.players[0].funds, 650);
         assert.equal(raynorState.units[0].type, "marine");
+        const marineRenderId = raynorState.units[0].renderId;
+        assert.ok(marineRenderId);
         assert.equal(raynorState.units[0].isReady, false);
         assert.equal((await auth.match.full(artanisInput)).units.length, 0);
         assert.deepEqual(ownEvents, [{ matchId, type: "starcraft-state-changed" }]);
@@ -354,6 +359,10 @@ void test(
         const finished = await auth.match.full(raynorInput);
         assert.equal(finished.status, "finished");
         assert.equal(finished.players[1].status, "routed");
+        assert.equal(
+          finished.units.find(({ type }) => type === "marine")?.renderId,
+          marineRenderId,
+        );
         assert.deepEqual(
           finished.units.map((unit) => unit.type),
           ["marine", "battlecruiser"],

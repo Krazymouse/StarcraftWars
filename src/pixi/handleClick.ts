@@ -1,6 +1,4 @@
-// pixiEventHandlers.ts
 import type { Container } from "pixi.js";
-import { Assets } from "pixi.js";
 import type { MutableRefObject } from "react";
 import { throwIfCantMoveIntoUnit } from "shared/match-logic/events/handlers/move";
 import { ownsResearchLab } from "shared/starcraft/research-purchase";
@@ -18,16 +16,14 @@ import { createUnloadMenu } from "./in-game-menus/unloadSubactionMenu";
 import { createTilesContainer } from "./interactiveTileFunctions";
 import type { LoadedSpriteSheet } from "./load-spritesheet";
 import { renderAttackTiles } from "./renderAttackTiles";
-import { renderUnitSprite } from "./renderUnitSprite";
 import type { PathNode } from "./show-pathing";
 import { getAccessibleNodes, showPath, updatePath } from "./show-pathing";
 
-export const handleClick = async (
+export const handleClick = (
   clickPosition: Position,
   match: MatchWrapper,
   player: PlayerInMatchWrapper,
   mapContainer: Container,
-  unitContainer: Container,
   interactiveContainer: Container,
   currentUnitClickedRef: MutableRefObject<UnitWrapper | null>,
   moveTilesRef: MutableRefObject<Map<Position, PathNode> | null>,
@@ -36,13 +32,11 @@ export const handleClick = async (
   spriteSheets: LoadedSpriteSheet,
   sendAction: (action: MainAction) => Promise<void>,
   openResearchLab: (position: Position) => void,
+  resetScreen: () => void,
 ) => {
   if (match.isStarcraft() && match.status !== "playing") {
     return;
   }
-
-  //lets load our font
-  await Assets.load("/aw2Font.fnt");
 
   //Check if there is a unit in the tile/position clicked
   const unitClicked = match.getUnit(clickPosition);
@@ -222,51 +216,16 @@ export const handleClick = async (
   else {
     resetScreen();
   }
-
-  function resetScreen() {
-    //removes all temporary sprites (menus, paths, tempunit)
-    interactiveContainer.getChildByName("buildMenu")?.destroy();
-    interactiveContainer.getChildByName("subActionMenu")?.destroy();
-    interactiveContainer.getChildByName("preAttackBox")?.destroy(); //TODO ??
-    interactiveContainer.getChildByName("starcraftAbilityTargets")?.destroy({ children: true });
-    mapContainer.getChildByName("strafePreview")?.destroy({ children: true });
-    mapContainer.getChildByName("highlightedTiles")?.destroy();
-    mapContainer.getChildByName("pathArrows")?.destroy();
-
-    if (currentUnitClickedRef.current) {
-      //lets add the original unit back to its original position only if the original doesnt exist
-      if (
-        match.getUnit(currentUnitClickedRef.current.data.position) &&
-        !unitContainer.getChildByName(
-          `unit-${currentUnitClickedRef.current.data.position[0]}-${currentUnitClickedRef.current.data.position[1]}`,
-        )
-      ) {
-        unitContainer.addChild(renderUnitSprite(currentUnitClickedRef.current, spriteSheets));
-      }
-    }
-
-    moveTilesRef.current = null;
-    currentUnitClickedRef.current = null;
-    pathRef.current = null;
-  }
 };
 
-export const handleHover = async (
+export const handleHover = (
   hoverPosition: Position,
-  match: MatchWrapper,
-  player: PlayerInMatchWrapper,
-  mapContainer: Container,
-  unitContainer: Container,
-  interactiveContainer: Container,
+  range: Container,
   currentUnitClickedRef: MutableRefObject<UnitWrapper | null>,
   moveTilesRef: MutableRefObject<Map<Position, PathNode> | null>,
-  unitRangeShowRef: MutableRefObject<"attack" | "movement" | "vision">,
   pathRef: MutableRefObject<Position[] | null>,
   spriteSheets: LoadedSpriteSheet,
-  _sendAction: (action: MainAction) => Promise<void>, // TODO: unused yet
 ) => {
-  await Assets.load("/aw2Font.fnt");
-
   const currentUnit = currentUnitClickedRef.current;
   const moveTiles = moveTilesRef.current;
 
@@ -289,7 +248,7 @@ export const handleHover = async (
     );
     pathRef.current = newPath;
     const arrows = showPath(spriteSheets, newPath);
-    mapContainer.getChildByName("pathArrows")?.destroy();
-    mapContainer.addChild(arrows);
+    range.getChildByName("pathArrows")?.destroy({ children: true });
+    range.addChild(arrows);
   }
 };

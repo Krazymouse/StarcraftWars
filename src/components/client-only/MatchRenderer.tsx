@@ -12,22 +12,15 @@ import { countTeamCrystals, crystalVictoryCount } from "shared/starcraft/crystal
 import { getStarcraftPower } from "shared/starcraft/powers";
 import type { MatchWrapper } from "shared/wrappers/match";
 import type { PlayerInMatchWrapper } from "shared/wrappers/player-in-match";
-import type { FrontendUnit } from "../../frontend/components/match/FrontendUnit";
-import type { ChangeableTileWithSprite } from "../../frontend/components/match/types";
 import { ResearchPanel } from "./ResearchPanel";
 import { usePixi } from "./use-pixi";
 
 type Props = {
-  match: MatchWrapper<ChangeableTileWithSprite, FrontendUnit>;
+  match: MatchWrapper;
   player: PlayerInMatchWrapper;
   spriteSheets: LoadedSpriteSheet;
   refreshMatch: () => void;
 };
-
-export const baseTileSize = 16;
-export const renderMultiplier = 2;
-export const renderedTileSize = baseTileSize * renderMultiplier;
-export const mapBorder = baseTileSize / 2;
 
 export function MatchRenderer({ match, player, spriteSheets, refreshMatch }: Props) {
   const [eventTrigger, setEventTrigger] = useState(0);

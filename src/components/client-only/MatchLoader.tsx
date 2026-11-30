@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { FrontendUnit } from "frontend/components/match/FrontendUnit";
 import type { SpritesheetDataByArmy } from "frontend/components/match/getSpritesheetData";
-import type { ChangeableTileWithSprite } from "frontend/components/match/types";
 import { trpc } from "frontend/utils/trpc-client";
 import { loadSpritesFromSpriteMap } from "pixi/load-spritesheet";
+import { Assets } from "pixi.js";
 import { MatchWrapper } from "shared/wrappers/match";
+import { UnitWrapper } from "shared/wrappers/unit";
 import { MatchRenderer } from "./MatchRenderer";
 
 type Props = {
@@ -16,7 +16,13 @@ type Props = {
 export function MatchLoader({ matchId, playerId, spritesheetDataByArmy }: Props) {
   const spriteSheetQuery = useQuery({
     queryKey: ["spritesheets"],
-    queryFn: () => loadSpritesFromSpriteMap(spritesheetDataByArmy),
+    async queryFn() {
+      const [sheets] = await Promise.all([
+        loadSpritesFromSpriteMap(spritesheetDataByArmy),
+        Assets.load("/aw2Font.fnt"),
+      ]);
+      return sheets;
+    },
   });
 
   const fullMatchQuery = trpc.match.full.useQuery(
@@ -34,28 +40,28 @@ export function MatchLoader({ matchId, playerId, spritesheetDataByArmy }: Props)
       //refetchInterval: 10000,
       refetchOnWindowFocus: true,
       select(match) {
-        return new MatchWrapper<ChangeableTileWithSprite, FrontendUnit>(
+        return new MatchWrapper(
           match.id,
           match.leagueType,
-          match.changeableTiles.map((tile) => ({ ...tile, sprite: null })),
+          structuredClone(match.changeableTiles),
           match.rules,
           match.status,
           match.map,
-          match.players,
-          match.units,
-          FrontendUnit,
+          structuredClone(match.players),
+          structuredClone(match.units),
+          UnitWrapper,
           match.turn,
         );
       },
     },
   );
 
-  if (fullMatchQuery.isError || spriteSheetQuery.isError) {
-    return <p>error {":("}</p>;
-  }
-
-  if (fullMatchQuery.isLoading || spriteSheetQuery.isLoading) {
-    return <p>Loading match data...</p>;
+  if (fullMatchQuery.data === undefined || spriteSheetQuery.data === undefined) {
+    return fullMatchQuery.isError || spriteSheetQuery.isError ? (
+      <p role="alert">Unable to load the match.</p>
+    ) : (
+      <p>Loading match data…</p>
+    );
   }
 
   const player = fullMatchQuery.data.getPlayerById(playerId);
@@ -67,6 +73,7 @@ export function MatchLoader({ matchId, playerId, spritesheetDataByArmy }: Props)
   return (
     <div className="@w-full @h-full @flex @flex-col @items-center @justify-center @py-4">
       <MatchRenderer
+        key={matchId}
         match={fullMatchQuery.data}
         spriteSheets={spriteSheetQuery.data}
         refreshMatch={() => void fullMatchQuery.refetch()}

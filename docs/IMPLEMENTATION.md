@@ -87,6 +87,14 @@ Target branch: vertical-slice. Upstream audited revision: 0c5f481c84adfd0b5ef51a
 - Fixed the shell quoting in the production start scripts. After the production build passed, a cold `npm start` rebuilt the match from PostgreSQL. Both accounts reopened it in Chromium, and each complete team-filtered snapshot matched its live final snapshot field for field.
 - Chromium opened the seeded Advance Wars match, passed the turn in both directions, and verified an Infantry purchase at 1,000 funds. The standalone legacy damage scenario also ran. All 47 StarCraft tests passed with PostgreSQL integration enabled.
 
+## Alpha Batch 2
+
+### Persistent renderer
+
+- The match owns one Pixi application and canvas. Static terrain, properties, units, scan, ranges, effects, hit targets and menus occupy persistent layers. Snapshot reconciliation changes the affected properties and unit visuals. Opaque unit IDs derive from the replayed creation order.
+- React updates the current match and player references used by the existing event handlers. Refetch failures preserve the displayed board. The scene releases sprites, animations, and event listeners on unmount and keeps the shared sprite textures in the loader cache. The canvas exposes a `data-pixi-instance` value for lifecycle checks.
+- All 47 StarCraft tests passed with PostgreSQL integration enabled. The integration test checks that the Marine keeps its render ID across moves, abilities and a finished match.
+
 ## Cross-cutting risks and open decisions
 
 - Existing direct/indirect, capture, transport, fuel and stealth checks are hardcoded to AW IDs; audit all callers, not just the damage function.

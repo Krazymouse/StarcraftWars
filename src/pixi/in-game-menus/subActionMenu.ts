@@ -13,7 +13,7 @@ import {
 import { getActiveAbilityLabel, isTargetedAbility } from "shared/starcraft/abilities";
 import { getStarcraftAbilityOptions } from "shared/starcraft/active-abilities";
 import type { UnitWrapper } from "shared/wrappers/unit";
-import { baseTileSize } from "../../components/client-only/MatchRenderer";
+import { baseTileSize } from "../board-geometry";
 import type { MainAction } from "../../shared/schemas/action";
 import type { MatchWrapper } from "../../shared/wrappers/match";
 import type { PlayerInMatchWrapper } from "../../shared/wrappers/player-in-match";
@@ -164,7 +164,7 @@ export default function subActionMenu(
                   });
 
                   currentUnitClickedRef.current = null;
-                  repairTilesContainer.destroy();
+                  repairTilesContainer.destroy({ children: true });
                 }
               });
 
@@ -266,7 +266,7 @@ export default function subActionMenu(
       }
 
       //as soon a selection is done, destroy/erase the menu
-      menuElement.parent.destroy();
+      menuElement.parent.destroy({ children: true });
     });
 
     menuElements.push(menuElement);
@@ -289,7 +289,7 @@ export default function subActionMenu(
 
     row.on("pointerdown", () => {
       mapContainer.getChildByName("strafePreview")?.destroy({ children: true });
-      interactiveContainer.getChildByName("preAttackBox")?.destroy();
+      interactiveContainer.getChildByName("preAttackBox")?.destroy({ children: true });
 
       if (isTargetedAbility(id)) {
         interactiveContainer.addChild(

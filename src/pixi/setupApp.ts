@@ -1,33 +1,49 @@
-import type { FrontendUnit } from "frontend/components/match/FrontendUnit";
-import type { ChangeableTileWithSprite } from "frontend/components/match/types";
-import type { Application } from "pixi.js";
+import { Container, type Application } from "pixi.js";
 import type { Position } from "shared/schemas/position";
 import type { MatchWrapper } from "shared/wrappers/match";
+import { renderMultiplier } from "./board-geometry";
 import type { LoadedSpriteSheet } from "./load-spritesheet";
-import { renderInvisInteractiveTiles, renderMap } from "./renderMap";
-import { renderUnits } from "./renderUnits";
+import { createMapLayer, renderInvisInteractiveTiles, renderMap } from "./renderMap";
+import { createUnitLayer } from "./renderUnits";
 
 export function setupApp(
-  app: Application,
-  match: MatchWrapper<ChangeableTileWithSprite, FrontendUnit>,
-  renderMultiplier: number,
+  app: Application<HTMLCanvasElement>,
+  match: MatchWrapper,
   spriteSheets: LoadedSpriteSheet,
-  onTileClick: (pos: Position) => Promise<void>,
-  onTileHover: (pos: Position) => Promise<void>,
+  onTileClick: (position: Position) => void,
+  onTileHover: (position: Position) => void,
 ) {
-  app.stage.position.set(0, 0);
-  app.stage.sortableChildren = true;
-  app.stage.scale.set(renderMultiplier, renderMultiplier);
+  const camera = new Container();
+  camera.name = "camera";
+  camera.scale.set(renderMultiplier);
+  const map = renderMap(match, spriteSheets);
+  const units = createUnitLayer(spriteSheets);
+  const scan = createMapLayer("scan");
+  const range = createMapLayer("range");
+  const effects = createMapLayer("effects");
+  const interaction = renderInvisInteractiveTiles(match, onTileClick, onTileHover);
+  const menus = createMapLayer("menus");
+  scan.eventMode = "none";
+  range.eventMode = "none";
+  effects.eventMode = "none";
+  menus.eventMode = "passive";
 
-  const mapContainer = renderMap(match, spriteSheets);
-  const unitContainer = renderUnits(match, spriteSheets);
-  const interactiveContainer = renderInvisInteractiveTiles(match, onTileClick, onTileHover);
+  camera.addChild(
+    map.terrain,
+    map.properties,
+    scan,
+    range,
+    units.container,
+    effects,
+    interaction,
+    menus,
+  );
+  app.stage.addChild(camera);
+  return { camera, map, units, scan, range, effects, interaction, menus };
+}
 
-  mapContainer.name = "mapContainer";
-  unitContainer.name = "childContainer";
-  interactiveContainer.name = "interactiveTilesContainer";
-
-  app.stage.addChild(mapContainer, unitContainer, interactiveContainer);
-
-  return { mapContainer, unitContainer, interactiveContainer };
+export function clearLayer(layer: Container) {
+  for (const child of layer.removeChildren()) {
+    child.destroy({ children: true });
+  }
 }

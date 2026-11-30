@@ -8,7 +8,7 @@ import type { MainAction } from "shared/schemas/action";
 import type { Position } from "shared/schemas/position";
 import type { UnitType } from "shared/schemas/unit";
 import { isStarcraftUnitId } from "shared/starcraft/unit-registry";
-import { baseTileSize } from "../../components/client-only/MatchRenderer";
+import { baseTileSize } from "../board-geometry";
 import type { MatchWrapper } from "../../shared/wrappers/match";
 import type { PlayerInMatchWrapper } from "../../shared/wrappers/player-in-match";
 import { createInGameMenu } from "./menuTemplate";

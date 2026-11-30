@@ -36,6 +36,8 @@ export class MatchWrapper<
   UnitWrapperType extends UnitWrapper = UnitWrapper,
 > {
   private currentWeather: Weather = "clear";
+  private nextUnitOrdinal = 0;
+  private readonly unitOrdinals = new WeakMap<UnitWrapper, number>();
   public playerToRemoveWeatherEffect: PlayerInMatchWrapper | null = null;
   public weatherDaysLeft = 0;
   public teams: TeamWrapper[] = [];
@@ -64,6 +66,7 @@ export class MatchWrapper<
     this.map = new MapWrapper(map);
     players.forEach((player) => this.addUnwrappedPlayer(player));
     this.units = units.map((unit) => new UnitWrapperClass(unit, this));
+    this.units.forEach((unit) => this.getUnitOrdinal(unit));
     const neutralPlayerInMatch = createNeutralPlayerInMatch();
     const neutralTeam = new TeamWrapper([neutralPlayerInMatch], this, -1);
     this.neutralPlayer = new PlayerInMatchWrapper(neutralPlayerInMatch, neutralTeam);
@@ -75,6 +78,18 @@ export class MatchWrapper<
 
   isStarcraft(): boolean {
     return this.rules.ruleset === starcraftRuleset;
+  }
+
+  getUnitOrdinal(unit: UnitWrapper) {
+    const ordinal = this.unitOrdinals.get(unit);
+
+    if (ordinal !== undefined) {
+      return ordinal;
+    }
+
+    const next = this.nextUnitOrdinal++;
+    this.unitOrdinals.set(unit, next);
+    return next;
   }
 
   refreshStarcraftVision() {
@@ -117,7 +132,7 @@ export class MatchWrapper<
       const isBrokenPipeSeam = "hp" in foundChangeableTile && foundChangeableTile.hp < 1;
 
       if (isBrokenPipeSeam) {
-        const tile = this.getTile(position);
+        const tile = this.map.data.tiles[position[1]][position[0]];
 
         if ("variant" in tile && tile.variant === "top-bottom") {
           return {

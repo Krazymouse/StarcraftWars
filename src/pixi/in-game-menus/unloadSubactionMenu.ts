@@ -1,4 +1,4 @@
-import { baseTileSize } from "components/client-only/MatchRenderer";
+import { baseTileSize } from "../board-geometry";
 import { Container } from "pixi.js";
 import type { MutableRefObject } from "react";
 import { getUnloadablePositions } from "shared/match-logic/events/handlers/unload/checkUnloadTiles";
@@ -135,7 +135,7 @@ export const createUnloadMenu = (
 
         step2Menu.zIndex = 999;
         interactiveContainer.addChild(step2Menu);
-        unload2Option.parent.destroy();
+        unload2Option.parent.destroy({ children: true });
       });
 
       const waitOption = createSubActionMenuElement("WAIT", 1);
@@ -152,7 +152,7 @@ export const createUnloadMenu = (
         });
 
         currentUnitClickedRef.current = null;
-        waitOption.parent.destroy();
+        waitOption.parent.destroy({ children: true });
       });
 
       const unload2OrWaitMenu = createInGameMenu(match, newPosition, 2 * unitSize * 2, 3, [
@@ -184,7 +184,7 @@ export const createUnloadMenu = (
 
           unloadTilesContainer.visible = false;
           clickedUnloadPosition(unloadPos, true, canOtherUnitBeUnloaded);
-          unloadTilesContainer.destroy();
+          unloadTilesContainer.destroy({ children: true });
         });
 
         unloadTilesContainer.addChild(unloadTile);
@@ -193,7 +193,7 @@ export const createUnloadMenu = (
       unloadTilesContainer.zIndex = 999;
       interactiveContainer.addChild(unloadTilesContainer);
       //as soon a selection is done, destroy/erase the menu
-      menuElements[0].parent.destroy();
+      menuElements[0].parent.destroy({ children: true });
     });
   }
 
@@ -218,7 +218,7 @@ export const createUnloadMenu = (
 
           unloadTilesContainer.visible = false;
           clickedUnloadPosition(unloadPos, false, canOtherUnitBeUnloaded);
-          unloadTilesContainer.destroy();
+          unloadTilesContainer.destroy({ children: true });
         });
 
         unloadTilesContainer.addChild(unloadTile);
@@ -227,7 +227,7 @@ export const createUnloadMenu = (
       unloadTilesContainer.zIndex = 999;
       interactiveContainer.addChild(unloadTilesContainer);
       //as soon a selection is done, destroy/erase the menu
-      menuElements[0].parent.destroy();
+      menuElements[0].parent.destroy({ children: true });
     });
   }
 

@@ -1,83 +1,82 @@
-import { baseTileSize } from "components/client-only/MatchRenderer";
 import { getUnitSpriteKey } from "frontend/components/match/unit-sprites";
-import { AnimatedSprite, Container, Sprite } from "pixi.js";
+import { AnimatedSprite, Container, Sprite, Texture } from "pixi.js";
 import type { Position } from "shared/schemas/position";
-import type { UnitWrapper } from "../shared/wrappers/unit";
+import type { UnitWrapper } from "shared/wrappers/unit";
+import { baseTileSize, mapBorder } from "./board-geometry";
 import type { LoadedSpriteSheet } from "./load-spritesheet";
 
-type SpritePosition = { x: number; y: number };
-
-function calculatePosition(position: Position, offset = 8): SpritePosition {
-  return {
-    x: position[0] * baseTileSize + offset,
-    y: position[1] * baseTileSize + offset,
-  };
+function createBadge(x: number) {
+  const badge = new Sprite(Texture.EMPTY);
+  badge.position.set(x, 8);
+  badge.eventMode = "none";
+  return badge;
 }
 
-function createIcon(spriteSheet: LoadedSpriteSheet, pos: Position, texture: string): Sprite {
-  const icon = new Sprite(spriteSheet.icons?.textures[texture]);
-  icon.x = pos[0];
-  icon.y = pos[1];
-  icon.width = 8;
-  icon.height = 8;
-  icon.eventMode = "static";
-  icon.zIndex = 999;
-  return icon;
+export class BattlefieldUnitSprite extends Container {
+  private readonly body: AnimatedSprite;
+  private readonly health = createBadge(8);
+  private readonly capture = createBadge(0);
+
+  constructor(
+    unit: UnitWrapper,
+    private readonly sheets: LoadedSpriteSheet,
+  ) {
+    super();
+    this.eventMode = "none";
+    this.body = new AnimatedSprite(this.textures(unit));
+    this.body.animationSpeed = 0.07;
+    this.body.play();
+    this.addChild(this.body, this.capture, this.health);
+    this.update(unit);
+  }
+
+  private textures(unit: UnitWrapper) {
+    return this.sheets[unit.player.data.army].animations[getUnitSpriteKey(unit.data.type)];
+  }
+
+  place([x, y]: Position) {
+    this.position.set(x * baseTileSize + mapBorder, y * baseTileSize + mapBorder);
+    this.zIndex = y;
+  }
+
+  update(unit: UnitWrapper) {
+    const frames = this.textures(unit);
+
+    if (this.body.textures !== frames) {
+      this.body.textures = frames;
+      this.body.play();
+    }
+
+    this.place(unit.data.position);
+    this.body.alpha = unit.match.isStarcraft() && unit.isStarcraftCloaked() ? 0.55 : 1;
+    this.body.tint = unit.data.isReady ? 0xffffff : 0xbbbbbb;
+    const hp = unit.getVisualHP();
+    this.health.visible = hp !== 10 && unit.data.stats !== "hidden";
+    this.capture.visible =
+      "currentCapturePoints" in unit.data && unit.data.currentCapturePoints !== undefined;
+
+    if (this.health.visible) {
+      this.updateBadge(this.health, `health-${hp}.png`);
+    }
+
+    if (this.capture.visible) {
+      this.updateBadge(this.capture, "capturing.png");
+    }
+  }
+
+  private updateBadge(badge: Sprite, key: string) {
+    badge.texture = this.sheets.icons.textures[key] ?? Texture.EMPTY;
+    badge.width = 8;
+    badge.height = 8;
+  }
 }
 
 export function renderUnitSprite(
   unit: UnitWrapper,
   spriteSheets: LoadedSpriteSheet,
-  newPosition?: Position | null,
-): Container {
-  const position = newPosition ?? unit.data.position;
-  const spritePosition = calculatePosition(position);
-
-  // Create unit container and sprite
-  const unitContainer = new Container();
-  const armySpriteSheet = spriteSheets[`${unit.player.data.army}`];
-  const unitSprite = new AnimatedSprite(
-    armySpriteSheet.animations[getUnitSpriteKey(unit.data.type)],
-  );
-
-  // Configure unit sprite
-  unitSprite.x = spritePosition.x;
-  unitSprite.y = spritePosition.y;
-  unitSprite.animationSpeed = 0.07;
-
-  if (unit.match.isStarcraft() && unit.isStarcraftCloaked()) {
-    unitSprite.alpha = 0.55;
-  }
-
-  if (!unit.data.isReady) {
-    unitSprite.tint = "#bbbbbb";
-  }
-
-  unitSprite.play();
-  unitContainer.name = `unit-${position[0]}-${position[1]}`;
-  unitContainer.addChild(unitSprite);
-
-  // Add capture points icon if applicable
-  if ("currentCapturePoints" in unit.data && unit.data.currentCapturePoints !== undefined) {
-    const captureIcon = createIcon(
-      spriteSheets,
-      [spritePosition.x, spritePosition.y + 8],
-      "capturing.png",
-    );
-    unitContainer.addChild(captureIcon);
-  }
-
-  // Add HP icon if not at full health
-  const visualHP = unit.getVisualHP();
-
-  if (visualHP !== 10) {
-    const healthIcon = createIcon(
-      spriteSheets,
-      [spritePosition.x + 8, spritePosition.y + 8],
-      `health-${visualHP}.png`,
-    );
-    unitContainer.addChild(healthIcon);
-  }
-
-  return unitContainer;
+  position = unit.data.position,
+) {
+  const sprite = new BattlefieldUnitSprite(unit, spriteSheets);
+  sprite.place(position);
+  return sprite;
 }

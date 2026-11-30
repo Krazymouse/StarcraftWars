@@ -3,7 +3,7 @@ import { BitmapText, Container, Sprite, Texture } from "pixi.js";
 import { type MutableRefObject } from "react";
 import { canStarcraftAttack } from "shared/starcraft/combat";
 import type { MainAction } from "shared/schemas/action";
-import { /*baseTileSize,*/ renderedTileSize } from "../components/client-only/MatchRenderer";
+import { /*baseTileSize,*/ renderedTileSize } from "./board-geometry";
 import type { Position } from "../shared/schemas/position";
 import type { MatchWrapper } from "../shared/wrappers/match";
 import type { UnitWrapper } from "../shared/wrappers/unit";
@@ -24,7 +24,7 @@ export function renderAttackTiles(
   sendAction: (action: MainAction) => Promise<void>,
   attackingPosition?: Position,
 ) {
-  interactiveContainer.getChildByName("preAttackBox")?.destroy();
+  interactiveContainer.getChildByName("preAttackBox")?.destroy({ children: true });
 
   const attackTileContainer = new Container();
   attackTileContainer.name = "preAttackBox";
@@ -51,7 +51,7 @@ export function renderAttackTiles(
 
     //lets add a hover effect to the unitBG when you hover over the menu
     attackTile.on("pointerenter", () => {
-      attackTileContainer.getChildByName("probabilities")?.destroy();
+      attackTileContainer.getChildByName("probabilities")?.destroy({ children: true });
 
       const unit1 = currentUnitClickedRef.current;
       const unit2 = match.getUnit(pos);
@@ -64,14 +64,14 @@ export function renderAttackTiles(
 
         if (unit1?.isIndirect() === true) {
           pathRef.current = null;
-          mapContainer.getChildByName("pathArrows")?.destroy();
+          mapContainer.getChildByName("pathArrows")?.destroy({ children: true });
         }
       }
     });
 
     //when you stop hovering the menu
     attackTile.on("pointerleave", () => {
-      attackTileContainer.getChildByName("probabilities")?.destroy();
+      attackTileContainer.getChildByName("probabilities")?.destroy({ children: true });
     });
 
     attackTile.on("pointerdown", () => {

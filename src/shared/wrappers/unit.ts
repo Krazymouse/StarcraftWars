@@ -42,6 +42,10 @@ export class UnitWrapper<
     this.properties = unitPropertiesMap[data.type];
   }
 
+  getRenderId() {
+    return this.data.renderId ?? `local-${this.match.getUnitOrdinal(this)}`;
+  }
+
   getStarcraftStats() {
     const type = this.data.type;
 

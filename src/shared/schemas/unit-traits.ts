@@ -24,6 +24,7 @@ export const unitInMapSharedProperties = {
   playerSlot: playerSlotForPropertiesSchema,
   position: positionSchema,
   isReady: z.boolean(),
+  renderId: z.string().optional(),
 };
 
 export const withHidden = {

@@ -1,19 +1,41 @@
-import type { FrontendUnit } from "frontend/components/match/FrontendUnit";
-import type { ChangeableTileWithSprite } from "frontend/components/match/types";
-import { /* AnimatedSprite,*/ Container } from "pixi.js";
+import { Container } from "pixi.js";
 import type { MatchWrapper } from "shared/wrappers/match";
 import type { LoadedSpriteSheet } from "./load-spritesheet";
-import { renderUnitSprite } from "./renderUnitSprite";
+import { BattlefieldUnitSprite } from "./renderUnitSprite";
 
-export function renderUnits(
-  match: MatchWrapper<ChangeableTileWithSprite, FrontendUnit>,
-  spriteSheets: LoadedSpriteSheet,
-) {
-  const unitContainer = new Container();
+export function createUnitLayer(sheets: LoadedSpriteSheet) {
+  const container = new Container();
+  container.name = "units";
+  container.eventMode = "none";
+  container.sortableChildren = true;
+  const sprites = new Map<string, BattlefieldUnitSprite>();
 
-  for (const unit of match.units) {
-    unitContainer.addChild(renderUnitSprite(unit, spriteSheets));
-  }
+  return {
+    container,
+    sprites,
+    reconcile(match: MatchWrapper) {
+      const visible = new Set<string>();
 
-  return unitContainer;
+      for (const unit of match.units) {
+        const key = unit.getRenderId();
+        visible.add(key);
+        const existing = sprites.get(key);
+
+        if (existing !== undefined) {
+          existing.update(unit);
+        } else {
+          const sprite = new BattlefieldUnitSprite(unit, sheets);
+          sprites.set(key, sprite);
+          container.addChild(sprite);
+        }
+      }
+
+      for (const [key, sprite] of sprites) {
+        if (!visible.has(key)) {
+          sprite.destroy({ children: true });
+          sprites.delete(key);
+        }
+      }
+    },
+  };
 }

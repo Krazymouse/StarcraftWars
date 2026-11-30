@@ -204,6 +204,7 @@ export class PlayerInMatchWrapper {
     );
 
     this.match.units.push(unit);
+    this.match.getUnitOrdinal(unit);
 
     this.team.vision?.addUnitVision(unit);
 

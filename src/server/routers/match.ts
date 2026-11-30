@@ -26,7 +26,7 @@ import {
   router,
 } from "../trpc/trpc-setup";
 import { createMatchProcedure } from "./match/create";
-import { starcraftBoardForTeam } from "./match/starcraft-view";
+import { renderUnitForClient, starcraftBoardForTeam } from "./match/starcraft-view";
 import {
   getMatchMember,
   matchToFrontend,
@@ -67,7 +67,7 @@ export const matchRouter = router({
 
     const board =
       team === undefined
-        ? { changeableTiles: match.changeableTiles, units: match.units.map((unit) => unit.data) }
+        ? { changeableTiles: match.changeableTiles, units: match.units.map(renderUnitForClient) }
         : starcraftBoardForTeam(match, team);
 
     return {
