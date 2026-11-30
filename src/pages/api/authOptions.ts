@@ -150,12 +150,18 @@ export const authOptions: NextAuthOptions = {
 
       return baseUrl; // redirect callback
     },
+    session({ session, token }) {
+      if (session.user && typeof token.id === "string") {
+        session.user = { ...session.user, ...{ id: token.id } };
+      }
+      return session;
+    },
     jwt({ token, user }) {
       if (user != undefined) {
         token.id = user.id;
       }
 
-      token.userRole = "admin";
+      delete token.userRole;
       return token;
     },
   },
