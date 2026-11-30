@@ -11,3 +11,16 @@ export function createMatchStartEvent(match: MatchWrapper): MatchStartEvent {
         : match.rules.weatherSetting,
   };
 }
+
+export function applyMatchStartEvent(match: MatchWrapper) {
+  if (!match.isStarcraft()) {
+    return;
+  }
+
+  const firstPlayer = match.getCurrentTurnPlayer();
+  firstPlayer.data.funds += firstPlayer.getFundsPerTurn();
+
+  if (match.isFogOfWar()) {
+    match.refreshStarcraftVision();
+  }
+}

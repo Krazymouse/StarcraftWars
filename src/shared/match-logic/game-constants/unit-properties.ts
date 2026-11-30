@@ -1,3 +1,12 @@
+import { starcraftRuleset } from "shared/schemas/game-version";
+import {
+  unitIds,
+  units,
+  type Facility as StarcraftFacility,
+  type MovementType as StarcraftMovementType,
+  type StarcraftUnitId,
+} from "shared/starcraft/unit-registry";
+
 export type MovementType =
   | "foot"
   | "boots"
@@ -325,6 +334,38 @@ const carrier: UnitPropertiesWithAmmo = {
   initialFuel: 99,
 };
 
+type StarcraftUnitProperties = {
+  ruleset: typeof starcraftRuleset;
+  displayName: string;
+  cost: number;
+  facility: StarcraftFacility;
+  movementType: StarcraftMovementType;
+  movementPoints: number;
+  vision: number;
+  attackRange?: readonly [number, number];
+  initialAmmo?: number;
+};
+
+const starcraftUnitProperties = Object.fromEntries(
+  unitIds.map((id) => {
+    const unit = units[id];
+    return [
+      id,
+      {
+        ruleset: starcraftRuleset,
+        displayName: id[0].toUpperCase() + id.slice(1).replace(/[A-Z]/g, " $&"),
+        cost: unit.cost,
+        facility: unit.facility,
+        movementType: unit.movementType,
+        movementPoints: unit.movement,
+        vision: unit.vision,
+        attackRange: unit.range ?? undefined,
+        initialAmmo: unit.ammo ?? undefined,
+      } satisfies StarcraftUnitProperties,
+    ];
+  }),
+) as Record<StarcraftUnitId, StarcraftUnitProperties>;
+
 export const unitPropertiesMap = {
   infantry,
   mech,
@@ -351,4 +392,5 @@ export const unitPropertiesMap = {
   sub,
   battleship,
   carrier,
+  ...starcraftUnitProperties,
 };

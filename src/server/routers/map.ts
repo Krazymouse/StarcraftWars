@@ -55,6 +55,7 @@ export const mapRouter = router({
         name: map.name,
         author: "not implemented",
         numberOfPlayers: map.numberOfPlayers,
+        productionOnly: map.predeployedUnits.length === 0,
         // TODO which armies exactly?
         size: {
           width: tiles[0].length,

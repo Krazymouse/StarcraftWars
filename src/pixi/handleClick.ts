@@ -66,7 +66,9 @@ export const handleClick = async (
       sendAction,
     );
 
-    interactiveContainer.addChild(buildMenu);
+    if (buildMenu !== undefined) {
+      interactiveContainer.addChild(buildMenu);
+    }
   }
 
   //there is an currentUnitClickedRef and move tiles (the blue squares)
@@ -97,6 +99,15 @@ export const handleClick = async (
           (unitInTile?.player.data.slot === currentUnit.player.data.slot && canUnitMoveIntoOther); //join or load
 
         if (canMoveToTile) {
+          if (match.isStarcraft()) {
+            pathRef.current = updatePath(
+              currentUnit,
+              moveTilesRef.current,
+              pathRef.current ?? [currentUnit.data.position],
+              pos,
+            );
+          }
+
           // display subaction menu next to unit in new position
           interactiveContainer.addChild(
             subActionMenu(

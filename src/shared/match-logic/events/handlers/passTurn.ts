@@ -1,3 +1,4 @@
+import { DispatchableError } from "shared/DispatchedError";
 import { getRandomWeather } from "shared/match-logic/weather";
 import type { PassTurnAction } from "shared/schemas/action";
 import type { PassTurnEvent, Turn } from "shared/types/events";
@@ -33,6 +34,14 @@ function getNewWeather(nextTurnPlayer: PlayerInMatchWrapper): Turn["newWeather"]
 }
 
 export const passTurnActionToEvent: MainActionToEvent<PassTurnAction> = (match, action) => {
+  if (match.isStarcraft()) {
+    if (match.getCurrentTurnPlayer().getNextAlivePlayer() === null) {
+      throw new DispatchableError("No other player can take a turn");
+    }
+
+    return { ...action, turns: [{ newWeather: null }] };
+  }
+
   const turns: Turn[] = [];
 
   turnLoop: while (true) {
@@ -55,7 +64,7 @@ export const passTurnActionToEvent: MainActionToEvent<PassTurnAction> = (match, 
       // if units are on top of a repair property, they can't crash
       if (!isInRepairFacility || !unit.player.owns(tile)) {
         const fuelConsumption = getTurnFuelConsumption(unit);
-        const fuelAfterConsumption = unit.getFuel() - fuelConsumption;
+        const fuelAfterConsumption = (unit.getFuel() ?? 0) - fuelConsumption;
         const willCrash = fuelAfterConsumption <= 0;
 
         if (willCrash && nextTurnPlayer.getUnits().length === 0) {
@@ -108,7 +117,9 @@ export const applyPassTurnEvent: ApplyEvent<PassTurnEvent> = (match, event) => {
     // i'm just marking this in case this doesn't work as planned.
     const lastTurnPlayer = match.getCurrentTurnPlayer();
 
-    unwaitUnits(lastTurnPlayer);
+    if (!match.isStarcraft()) {
+      unwaitUnits(lastTurnPlayer);
+    }
 
     lastTurnPlayer.data.hasCurrentTurn = false;
 
@@ -120,6 +131,12 @@ export const applyPassTurnEvent: ApplyEvent<PassTurnEvent> = (match, event) => {
 
     nextTurnPlayer.data.hasCurrentTurn = true;
     nextTurnPlayer.data.COPowerState = "no-power";
+
+    if (match.isStarcraft()) {
+      nextTurnPlayer.data.funds += nextTurnPlayer.getFundsPerTurn();
+      unwaitUnits(nextTurnPlayer);
+      continue;
+    }
 
     updateWeather(nextTurnPlayer, turn.newWeather);
     nextTurnPlayer.data.funds += nextTurnPlayer.getFundsPerTurn();
@@ -139,7 +156,7 @@ export const applyPassTurnEvent: ApplyEvent<PassTurnEvent> = (match, event) => {
         const fuelConsumed = getTurnFuelConsumption(unit);
         unit.drainFuel(fuelConsumed);
 
-        if (unit.properties.facility !== "base" && unit.getFuel() <= 0) {
+        if (unit.properties.facility !== "base" && (unit.getFuel() ?? 0) <= 0) {
           // unit crashes
           // (has to be done here cause eagle copters consume 0 fuel per turn, but still crash if they start turn at 0 fuel)
           unit.remove();

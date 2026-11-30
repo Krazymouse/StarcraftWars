@@ -43,6 +43,18 @@ export const getAvailableSubActions = (
     AvailableSubActions,
     SubAction | undefined
   >();
+
+  if (match.isStarcraft()) {
+    if (
+      match.getUnit(newPosition) === undefined ||
+      isSamePosition(newPosition, unit.data.position)
+    ) {
+      menuOptions.set(AvailableSubActions.Wait, { type: "wait" });
+    }
+
+    return menuOptions;
+  }
+
   const tile = match.getTile(newPosition);
 
   //This grabs the neighboring units in the new position, units.getNeighboringUnits() gets them in the old position
@@ -166,7 +178,7 @@ export const getAvailableSubActions = (
 
   //check for hide / show
   if ("hidden" in unit.data) {
-    if (unit.data.hidden) {
+    if (unit.data.hidden === true) {
       menuOptions.set(AvailableSubActions.Show, { type: "ability" });
     } else {
       menuOptions.set(AvailableSubActions.Hide, { type: "ability" });
@@ -182,7 +194,7 @@ export const getAvailableSubActions = (
         unitPropertiesMap[unit.data.loadedUnit.type].movementType,
         getWeatherSpecialMovement(unit.player),
         tile.type,
-        match.rules.gameVersion ?? unit.player.data.coId.version,
+        unit.player.getAdvanceWarsVersion(),
       );
 
       if (baseMovementCost !== null) {
@@ -192,7 +204,7 @@ export const getAvailableSubActions = (
               unitPropertiesMap[unit.data.loadedUnit.type].movementType,
               getWeatherSpecialMovement(unit.player),
               match.getTile(adjacentPosition).type,
-              match.rules.gameVersion ?? unit.player.data.coId.version,
+              unit.player.getAdvanceWarsVersion(),
             );
 
             if (adjacentBaseMovementCost !== null) {
@@ -210,7 +222,7 @@ export const getAvailableSubActions = (
         unitPropertiesMap[unit.data.loadedUnit2.type].movementType,
         getWeatherSpecialMovement(unit.player),
         tile.type,
-        match.rules.gameVersion ?? unit.player.data.coId.version,
+        unit.player.getAdvanceWarsVersion(),
       );
 
       if (baseMovementCost !== null) {
@@ -220,7 +232,7 @@ export const getAvailableSubActions = (
               unitPropertiesMap[unit.data.loadedUnit2.type].movementType,
               getWeatherSpecialMovement(unit.player),
               match.getTile(adjacentPosition).type,
-              match.rules.gameVersion ?? unit.player.data.coId.version,
+              unit.player.getAdvanceWarsVersion(),
             );
 
             if (adjacentBaseMovementCost !== null) {

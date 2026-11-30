@@ -2,50 +2,42 @@ import type { Match } from "@prisma/client";
 
 type MatchId = Match["id"];
 
-/**
- * Read up on JavaScript event emitters.
- * The code here is a typesafe implementation of the same principal.
- * You can subscribe to events with a callback function
- * that will be called when those events occur.
- */
-export const createEmitter = <WithMatchId extends { matchId: MatchId }>() => {
-  type Listener = (dispatched: WithMatchId) => void;
-  //New update
-  const listenerMap = new Map<MatchId, Map<string, Listener[]>>();
+export const createEmitter = <Event extends { matchId: MatchId }>() => {
+  type Listener = (event: Event) => void;
+  const listenersByMatch = new Map<MatchId, Map<string, Set<Listener>>>();
 
-  const unsubscribe = (matchId: MatchId, playerId: string, _listenerToUnsub: Listener) => {
-    listenerMap.get(matchId)?.delete(playerId);
+  const unsubscribe = (matchId: MatchId, playerId: string, listener: Listener) => {
+    const listenersByPlayer = listenersByMatch.get(matchId);
+    const listeners = listenersByPlayer?.get(playerId);
+
+    listeners?.delete(listener);
+
+    if (listenersByPlayer !== undefined && listeners?.size === 0) {
+      listenersByPlayer.delete(playerId);
+    }
+
+    if (listenersByPlayer?.size === 0) {
+      listenersByMatch.delete(matchId);
+    }
   };
 
   return {
-    subscribe(matchId: MatchId, playerID: string, listenerToSubscribe: Listener) {
-      // Ensure the match exists in the outer map
-      if (!listenerMap.has(matchId)) {
-        listenerMap.set(matchId, new Map());
-      }
+    subscribe(matchId: MatchId, playerId: string, listener: Listener) {
+      const listenersByPlayer = listenersByMatch.get(matchId) ?? new Map<string, Set<Listener>>();
+      const listeners = listenersByPlayer.get(playerId) ?? new Set<Listener>();
+      listeners.add(listener);
+      listenersByPlayer.set(playerId, listeners);
+      listenersByMatch.set(matchId, listenersByPlayer);
 
-      // Get the inner map for the match
-      const matchMap = listenerMap.get(matchId)!;
-
-      if (playerID === "spectator") {
-        matchMap.set(playerID, [...(matchMap.get(playerID) ?? []), listenerToSubscribe]);
-      } else {
-        matchMap.set(playerID, [listenerToSubscribe]);
-      }
-
-      return () => unsubscribe(matchId, playerID, listenerToSubscribe);
+      return () => unsubscribe(matchId, playerId, listener);
     },
     unsubscribe,
 
-    emit(playerId: string, dispatched?: WithMatchId) {
-      if (!dispatched) {
-        return;
-      }
-
-      listenerMap
-        .get(dispatched.matchId)
+    emit(playerId: string, event: Event) {
+      listenersByMatch
+        .get(event.matchId)
         ?.get(playerId)
-        ?.forEach((listener) => listener(dispatched));
+        ?.forEach((listener) => listener(event));
     },
   };
 };

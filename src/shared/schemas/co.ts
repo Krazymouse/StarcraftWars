@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { gameVersionSchema } from "./game-version";
+import { commanderIds } from "shared/starcraft/unit-registry";
+import { gameVersionSchema, starcraftRuleset } from "./game-version";
 
 export const coSchema = z.enum([
   "adder",
@@ -40,6 +41,15 @@ export const coIdSchema = z.strictObject({
 export type COID = z.infer<typeof coIdSchema>;
 
 export type CO = z.infer<typeof coSchema>;
+
+export const matchCommanderSchema = coIdSchema.or(
+  z.strictObject({
+    name: z.enum(commanderIds),
+    version: z.literal(starcraftRuleset),
+  }),
+);
+
+export type MatchCommander = z.infer<typeof matchCommanderSchema>;
 
 export const luckRollSchema = z.object({
   goodLuck: z.number().min(0).max(1),

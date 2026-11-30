@@ -1,5 +1,5 @@
 import COCalculator from "./COCalculator";
-// import { CO } from "../../../shared/schemas/co"; // TODO: unused import
+import { starcraftRuleset } from "shared/schemas/game-version";
 import type { PlayerInMatch } from "shared/types/server-match-state";
 
 type Props = {
@@ -7,6 +7,10 @@ type Props = {
 };
 
 export default function Calculator({ player }: Props) {
+  if (player.coId.version === starcraftRuleset) {
+    return null;
+  }
+
   return (
     <>
       <h1>Calculator</h1>

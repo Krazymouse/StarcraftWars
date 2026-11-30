@@ -158,7 +158,7 @@ export const mainEventToEmittables = (
       return teamsWithSpectator.map((team) => {
         // special visible function for hidden subs and stealth
         const isPositionVisible =
-          "hidden" in unit.data && unit.data.hidden
+          "hidden" in unit.data && unit.data.hidden === true
             ? (position: Position) => {
                 for (const pos of getNeighbourPositions(position)) {
                   if (match.getUnit(pos)?.player.team.index === team.index) {

@@ -1,14 +1,13 @@
 "use client";
 import { trpc } from "frontend/utils/trpc-client";
 import type { LoadedSpriteSheet } from "pixi/load-spritesheet";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { applyAbilityEvent } from "shared/match-logic/events/handlers/ability";
 import { applyEmittableAttackEvent } from "shared/match-logic/events/handlers/attack/applyAttackEvent";
 import { applyBuildEvent } from "shared/match-logic/events/handlers/build";
 import { applyMoveEvent } from "shared/match-logic/events/handlers/move";
 import { applyPassTurnEvent } from "shared/match-logic/events/handlers/passTurn";
 import type { Position } from "shared/schemas/position";
-import type { EmittableAttackEvent, EmittableMoveEvent } from "shared/types/events";
 import type { MatchWrapper } from "shared/wrappers/match";
 import type { PlayerInMatchWrapper } from "shared/wrappers/player-in-match";
 import type { FrontendUnit } from "../../frontend/components/match/FrontendUnit";
@@ -19,8 +18,7 @@ type Props = {
   match: MatchWrapper<ChangeableTileWithSprite, FrontendUnit>;
   player: PlayerInMatchWrapper;
   spriteSheets: LoadedSpriteSheet;
-  turn: boolean;
-  setTurn: React.Dispatch<React.SetStateAction<boolean>>;
+  refreshMatch: () => void;
 };
 
 export const baseTileSize = 16;
@@ -28,20 +26,15 @@ export const renderMultiplier = 2;
 export const renderedTileSize = baseTileSize * renderMultiplier;
 export const mapBorder = baseTileSize / 2;
 
-export function MatchRenderer({ match, player, spriteSheets, turn, setTurn }: Props) {
+export function MatchRenderer({ match, player, spriteSheets, refreshMatch }: Props) {
   const [eventTrigger, setEventTrigger] = useState(0);
-  useEffect(
-    () => {
-      const isPlayerTurn = match.getCurrentTurnPlayer().data.id === player.data.id;
-      setTurn(isPlayerTurn);
-    },
-    //Adding all dependencies here causes an infinite loop
-    /* eslint-disable */ [],
-  );
+  const isPlayerTurn =
+    match.status === "playing" && match.getCurrentTurnPlayer().data.id === player.data.id;
 
-  const { pixiCanvasRef } = usePixi(match, spriteSheets, player);
+  const { pixiHostRef, actionError } = usePixi(match, spriteSheets, player, eventTrigger);
 
   const passTurnMutation = trpc.action.send.useMutation();
+  const errorMessage = actionError ?? passTurnMutation.error?.message;
 
   trpc.action.onEvent.useSubscription(
     {
@@ -49,7 +42,17 @@ export function MatchRenderer({ match, player, spriteSheets, turn, setTurn }: Pr
       matchId: match.id,
     },
     {
+      onStarted() {
+        if (match.isStarcraft()) {
+          refreshMatch();
+        }
+      },
       onData(event) {
+        if (event.type === "starcraft-state-changed" || event.type === "matchStart") {
+          refreshMatch();
+          return;
+        }
+
         switch (event.type) {
           case "build": {
             applyBuildEvent(match, event);
@@ -58,7 +61,7 @@ export function MatchRenderer({ match, player, spriteSheets, turn, setTurn }: Pr
           }
           case "passTurn": {
             applyPassTurnEvent(match, event);
-            setTurn(match.getCurrentTurnPlayer().data.id === player.data.id);
+            refreshMatch();
             break;
           }
           case "move": {
@@ -66,13 +69,13 @@ export function MatchRenderer({ match, player, spriteSheets, turn, setTurn }: Pr
               break;
             }
 
-            applyMoveEvent(match, event as EmittableMoveEvent);
+            applyMoveEvent(match, event);
 
             const finalPosition: Position = event.path[event.path.length - 1];
 
             switch (event.subEvent.type) {
               case "attack": {
-                applyEmittableAttackEvent(match, event.subEvent as EmittableAttackEvent);
+                applyEmittableAttackEvent(match, event.subEvent);
                 break;
               }
               case "ability": {
@@ -85,37 +88,31 @@ export function MatchRenderer({ match, player, spriteSheets, turn, setTurn }: Pr
           }
         }
 
-        setEventTrigger(eventTrigger + 1);
+        setEventTrigger((trigger) => trigger + 1);
       },
     },
   );
 
   return (
     <>
-      <p>Your Funds: {player.data.funds}</p>
+      <p>
+        {match.isStarcraft() ? "Your minerals" : "Your funds"}: {player.data.funds}
+      </p>
       <button
         className="btn @select-none"
-        onClick={() => {
-          passTurnMutation
-            .mutateAsync({
-              type: "passTurn",
-              playerId: player.data.id,
-              matchId: match.id,
-            })
-            .catch((err) => {
-              console.log(err);
-            });
-        }}
+        disabled={!isPlayerTurn || passTurnMutation.isLoading}
+        onClick={() =>
+          passTurnMutation.mutate({
+            type: "passTurn",
+            playerId: player.data.id,
+            matchId: match.id,
+          })
+        }
       >
-        {turn ? "Pass Turn" : "Not your Turn"}
+        {isPlayerTurn ? "Pass Turn" : "Not your turn"}
       </button>
-      <canvas
-        className="@inline"
-        style={{
-          imageRendering: "pixelated",
-        }}
-        ref={pixiCanvasRef}
-      ></canvas>
+      {errorMessage !== undefined && <p role="alert">{errorMessage}</p>}
+      <div ref={pixiHostRef} />
     </>
   );
 }

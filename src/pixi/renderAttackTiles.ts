@@ -28,7 +28,7 @@ export function renderAttackTiles(
   const attackTileContainer = new Container();
   attackTileContainer.name = "preAttackBox";
 
-  if (currentUnitClickedRef.current === null) {
+  if (match.isStarcraft() || currentUnitClickedRef.current === null) {
     return attackTileContainer;
   }
 

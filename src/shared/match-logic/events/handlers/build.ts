@@ -4,59 +4,55 @@ import type { BuildEvent } from "shared/types/events";
 import type { MatchWrapper } from "shared/wrappers/match";
 import type { PlayerSlot } from "../../../schemas/player-slot";
 import type { UnitWithVisibleStats } from "../../../schemas/unit";
+import { isStarcraftUnitId, unitMaxHP, units } from "shared/starcraft/unit-registry";
+import { getProductionCost } from "../../production";
 import { unitPropertiesMap } from "../../game-constants/unit-properties";
 import type { MainActionToEvent } from "../handler-types";
 
 export const buildActionToEvent: MainActionToEvent<BuildAction> = (match, action) => {
+  if (match.status !== "playing") {
+    throw new DispatchableError("The match must be playing to build units");
+  }
+
   const player = match.getCurrentTurnPlayer();
 
-  if (match.rules.bannedUnitTypes.includes(action.unitType)) {
-    throw new DispatchableError("Trying to build a banned unit type");
+  if (player.data.status !== "alive") {
+    throw new DispatchableError("Only an active player can build units");
   }
 
-  if (match.rules.labUnitTypes.includes(action.unitType) && !player.hasLab()) {
-    throw new DispatchableError(
-      "Trying to build a unit type that requires a lab, but no lab is owned",
-    );
-  }
-
-  // TODO discuss how we handle "existing unit types" for each version
-
-  if (player.getUnits().length >= match.rules.unitCapPerPlayer) {
-    throw new DispatchableError("Unit cap alreaedy reached");
-  }
-
-  const { cost, facility } = unitPropertiesMap[action.unitType];
-  const modifiedCost = player.getHook("buildCost")?.(cost, match);
-  const effectiveCost = modifiedCost ?? cost;
-
-  if (effectiveCost > player.data.funds) {
-    throw new DispatchableError("You don't have enough funds to build this unit");
-  }
-
-  if (match.getUnit(action.position) !== undefined) {
-    throw new DispatchableError("Can't build where there's a unit already");
+  if (match.map.isOutOfBounds(action.position)) {
+    throw new DispatchableError("Build position is outside the map");
   }
 
   const tile = match.getTile(action.position);
 
   if (!player.owns(tile)) {
-    throw new DispatchableError("You don't own this tile or this tile cannot be owned");
+    throw new DispatchableError("You don't own this facility");
   }
 
-  const hachiScopLandUnit =
-    facility === "base" &&
-    player.data.coId.name === "hachi" &&
-    player.data.COPowerState === "super-co-power";
+  const cost = getProductionCost(player, tile.type, action.unitType);
 
-  if (tile.type !== facility && !(hachiScopLandUnit && tile.type === "city")) {
-    throw new DispatchableError("You can't build this unit in this facility");
+  if (cost === null) {
+    throw new DispatchableError("This unit is unavailable at this facility");
+  }
+
+  if (player.getUnits().length >= match.rules.unitCapPerPlayer) {
+    throw new DispatchableError("Unit cap reached");
+  }
+
+  if (cost > player.data.funds) {
+    throw new DispatchableError("You don't have enough funds to build this unit");
+  }
+
+  if (match.getUnit(action.position) !== undefined) {
+    throw new DispatchableError("This facility is occupied");
   }
 
   return {
     type: "build",
     unitType: action.unitType,
     position: action.position,
+    cost,
   };
 };
 
@@ -65,6 +61,21 @@ const createUnitFromBuildEvent = (
   event: BuildEvent,
 ): UnitWithVisibleStats => {
   const { unitType } = event;
+
+  if (isStarcraftUnitId(unitType)) {
+    const { ammo, energy } = units[unitType];
+    return {
+      type: unitType,
+      playerSlot,
+      position: event.position,
+      isReady: false,
+      stats: {
+        hp: unitMaxHP,
+        ...(ammo === null ? {} : { ammo }),
+        ...(energy === undefined ? {} : { energy: energy.starting }),
+      },
+    };
+  }
 
   const unitProperties = unitPropertiesMap[unitType];
 
@@ -148,14 +159,18 @@ const createUnitFromBuildEvent = (
         loadedUnit2: null,
       };
     default:
-      /** TODO only so that typescript doesn't error / break CI, but still a TODO */
-      throw new Error("TODO :)");
+      throw new Error(`Invalid Advance Wars build: ${unitType}`);
   }
 };
 
 export const applyBuildEvent = (match: MatchWrapper, event: BuildEvent) => {
   const player = match.getCurrentTurnPlayer();
 
-  player.data.funds -= unitPropertiesMap[event.unitType].cost;
-  player.addUnwrappedUnit(createUnitFromBuildEvent(player.data.slot, event));
+  if (isStarcraftUnitId(event.unitType) !== match.isStarcraft()) {
+    throw new Error("The build event's unit belongs to a different ruleset");
+  }
+
+  const unit = createUnitFromBuildEvent(player.data.slot, event);
+  player.addUnwrappedUnit(unit);
+  player.data.funds -= event.cost ?? unitPropertiesMap[event.unitType].cost;
 };

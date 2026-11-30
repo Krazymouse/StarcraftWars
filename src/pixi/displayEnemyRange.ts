@@ -10,7 +10,7 @@ export function displayEnemyRange(
   unitClicked: UnitWrapper,
   unitRangeShowRef: MutableRefObject<"attack" | "vision" | "movement">,
 ) {
-  if (unitRangeShowRef.current === "movement") {
+  if (match.isStarcraft() || unitRangeShowRef.current === "movement") {
     const passablePositions = getAccessibleNodes(match, unitClicked);
     const displayedPassableTiles = createTilesContainer(
       Array.from(passablePositions.keys()),
@@ -18,7 +18,7 @@ export function displayEnemyRange(
       999,
       "highlightedTiles",
     );
-    unitRangeShowRef.current = "attack";
+    unitRangeShowRef.current = match.isStarcraft() ? "movement" : "attack";
 
     return displayedPassableTiles;
   } else if (unitRangeShowRef.current === "attack") {

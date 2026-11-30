@@ -5,13 +5,13 @@ import { getWeatherSpecialMovement } from "shared/match-logic/weather";
 import type { Position } from "shared/schemas/position";
 import { getNeighbourPositions } from "shared/schemas/position";
 import type { Tile } from "shared/schemas/tile";
-import type { UnitType } from "shared/schemas/unit";
+import type { AdvanceWarsUnitType } from "shared/schemas/unit";
 import type { ChangeableTile } from "shared/types/server-match-state";
 import type { PlayerInMatchWrapper } from "shared/wrappers/player-in-match";
 import type { UnitWrapper } from "shared/wrappers/unit";
 
 const canUnitMoveToTile = (
-  unitToUnload: { type: UnitType },
+  unitToUnload: { type: AdvanceWarsUnitType },
   tile: Tile | ChangeableTile,
   player: PlayerInMatchWrapper,
 ) => {
@@ -19,13 +19,13 @@ const canUnitMoveToTile = (
     unitPropertiesMap[unitToUnload.type].movementType,
     getWeatherSpecialMovement(player),
     tile.type,
-    player.match.rules.gameVersion ?? player.data.coId.version,
+    player.getAdvanceWarsVersion(),
   );
   return baseMovementCost !== null;
 };
 
 export const throwIfUnitCantBeUnloadedToTile = (
-  unitToUnload: { type: UnitType },
+  unitToUnload: { type: AdvanceWarsUnitType },
   tile: Tile | ChangeableTile,
   player: PlayerInMatchWrapper,
 ) => {
@@ -36,7 +36,7 @@ export const throwIfUnitCantBeUnloadedToTile = (
 
 export const getUnloadablePositions = (
   transportUnit: UnitWrapper,
-  unitToUnload: { type: UnitType },
+  unitToUnload: { type: AdvanceWarsUnitType },
   newTransportUnitLocation?: Position,
 ) => {
   const transportPos = newTransportUnitLocation ?? transportUnit.data.position;

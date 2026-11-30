@@ -3,8 +3,10 @@ import { z } from "zod";
 import { playerSlotForPropertiesSchema } from "./player-slot";
 import { positionSchema } from "./position";
 
+export const unitHealthSchema = z.number().int().min(1).max(100);
+
 const basicUnitStatsSchema = z.object({
-  hp: z.number().int().min(1).max(100),
+  hp: unitHealthSchema,
   fuel: z.number().int().min(0).max(99),
 });
 

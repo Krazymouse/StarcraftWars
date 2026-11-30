@@ -1,10 +1,18 @@
 import { unitPropertiesMap } from "shared/match-logic/game-constants/unit-properties";
+import { infantryMountainVisionBonus } from "shared/starcraft/terrain";
 import type { Position } from "shared/schemas/position";
 import type { TeamWrapper } from "./team";
 import type { UnitWrapper } from "./unit";
 
 const getUnitVisionRange = (unit: UnitWrapper) => {
-  const { vision: baseVision } = unitPropertiesMap[unit.data.type];
+  const properties = unitPropertiesMap[unit.data.type];
+
+  if ("ruleset" in properties) {
+    const onMountain = properties.movementType === "infantry" && unit.getTile().type === "mountain";
+    return properties.vision + (onMountain ? infantryMountainVisionBonus : 0);
+  }
+
+  const { vision: baseVision } = properties;
 
   const hasMountainBonus = unit.isInfantryOrMech() && unit.getTile().type === "mountain";
 
@@ -45,7 +53,7 @@ export class Vision {
 
         if (
           ("playerSlot" in tile &&
-            team.match.getPlayerBySlot(tile.playerSlot)?.team.index === team.index) ||
+            team.players.some((player) => player.data.slot === tile.playerSlot)) ||
           tile.type === "pipeSeam"
         ) {
           this.addOwnedProperty([x, y]);
@@ -80,8 +88,7 @@ export class Vision {
    */
   addOwnedProperty(position: Position) {
     this.ownedProperties.add(position);
-    // you will always have vision of a property you just captured cause a unit has to be on top
-    this.changeVision(position, false);
+    this.changeVision(position, true);
   }
 
   /**

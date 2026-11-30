@@ -10,9 +10,8 @@ Target branch: vertical-slice. Upstream audited revision: 0c5f481c84adfd0b5ef51a
 - [x] GDD and agent instructions committed.
 - [x] M0 baseline setup and verification.
 - [x] M1 canonical rules data and regression tests.
-- [ ] M2–M7 runtime integration and playtesting.
-
-StarCraft rules data is ready for engine integration in M2. The smoke checks below exercise the original WarsWorld runtime.
+- [x] M2 StarCraft match setup, state, and production.
+- [ ] M3–M7 combat, abilities, objectives, and full playtesting.
 
 ## M0 — Establish baseline
 
@@ -32,9 +31,13 @@ StarCraft rules data is ready for engine integration in M2. The smoke checks bel
 
 ## M2 — Engine identity, state and production
 
-Inspect src/shared/schemas/unit.ts, unit-traits.ts, game-version.ts, army.ts, tile.ts, match-rules.ts; unit-properties.ts; wrappers/unit.ts and player-in-match.ts; server match creation; Prisma JSON serialization; renderer and map editor dependencies. Integrate new unit identities and commander IDs without reusing AW slots. Isolate StarCraft ruleset, define compatibility for persisted games and replays. Ensure placeholder graphics and labels cover all new types before exposing them in UI. Add player research state, optional energy/ammo and status fields as needed. Separate facility from movement type, decouple color and faction.
-Connect build.ts and buildUnitMenu.ts to same whitelist and resolved cost. Remove port/naval assumptions for this ruleset; fix or avoid apparent cost deduction mismatch. Validate funds, unit cap, tile, ownership, roster and active turn.
-Acceptance: each commander can buy only its nine units at correct facilities, including Observer at Advanced Factory; invalid build requests fail server-side; units cannot act until next turn except approved refresh. State round-trips and renders correctly.
+- Choose **StarCraft Wars** in the lobby and select a production-only map. Raynor and Artanis can be selected independently of player color, including in mirror matches. Players start with zero minerals by default and receive 50 per eligible owned property starting on their first turn. The host can customize both amounts and enable fog.
+- Builds share the same cost and eligibility checks between the menu and server. The Base tile is the Factory, and the Port tile is the Advanced Factory. Artanis builds the Observer at the Advanced Factory. Units start with their approved HP, ammo and energy, and become ready at the start of their next turn.
+- The map and production menus reuse the approved Advance Wars sprite mapping for all 18 units. Sprite keys affect rendering only. Battlecruiser, Phoenix and Observer retain their own identities and rules.
+- New matches store `ruleset: "starcraft-v1"` in the existing Prisma JSON along with commander IDs, research state and build events that record the actual charged price. No database migration is required. Existing matches with an absent ruleset use the Advance Wars engine. Old build events still replay at the base price they previously deducted.
+- The production slice supports moving and waiting so units can clear facilities. Clear weather is the initial StarCraft setting. Adapted maps treat shores and silo tiles as plains, reefs as deep water, and pipes as barriers. These terrain mappings are provisional for M3 review. Joining, capture, combat and property repair follow in M3.
+- `node_modules/.bin/tsx --test src/tests/starcraft-rules.test.ts src/tests/starcraft-production.test.ts` covers the full balance matrix, all 18 builds, server rule validation, readiness, legacy prices, and every placeholder in each player color. Run the integration test with `STARCRAFT_TEST_DATABASE=1 node_modules/.bin/tsx --test src/tests/starcraft-match.integration.test.ts` on a disposable database with the Prisma schema applied. It verifies tRPC authorization, duplicate requests, fog visibility, and replay from persisted events.
+- Chromium smoke-tested the lobby, purchases from both commanders' canvas menus, displayed minerals, turn handoff, saved-unit rendering after reload, and moving a Marine to reopen its Factory. The production build, typecheck, and changed-file lint and formatting checks passed.
 
 ## M3 — Economy, movement and conventional combat
 

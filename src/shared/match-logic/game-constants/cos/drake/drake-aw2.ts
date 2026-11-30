@@ -33,7 +33,7 @@ export const drakeAW2: COProperties = {
         const enemyUnits = player.team.getEnemyUnits();
 
         enemyUnits.forEach((unit) => {
-          unit.drainFuel(Math.floor(unit.getFuel() / 2)); // half fuel till 0 and round down
+          unit.drainFuel(Math.floor((unit.getFuel() ?? 0) / 2)); // half fuel till 0 and round down
           unit.damageUntil1HP(1);
         });
       },
@@ -47,7 +47,7 @@ export const drakeAW2: COProperties = {
         const enemyUnits = player.team.getEnemyUnits();
 
         enemyUnits.forEach((unit) => {
-          unit.drainFuel(Math.floor(unit.getFuel() / 2)); // half fuel till 0 and round down
+          unit.drainFuel(Math.floor((unit.getFuel() ?? 0) / 2)); // half fuel till 0 and round down
           unit.damageUntil1HP(2);
         });
 

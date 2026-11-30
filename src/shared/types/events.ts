@@ -15,7 +15,7 @@ import type {
   WaitAction,
 } from "shared/schemas/action";
 import type { Army } from "shared/schemas/army";
-import type { COID } from "shared/schemas/co";
+import type { MatchCommander } from "shared/schemas/co";
 import type { PlayerSlot } from "shared/schemas/player-slot";
 import type { Position } from "shared/schemas/position";
 import type { WWUnit } from "shared/schemas/unit";
@@ -95,7 +95,10 @@ export type AbilityEvent = AbilityAction &
 
 export type DeleteEvent = DeleteAction & WithElimination<`all-units-destroyed`>;
 
-export type BuildEvent = BuildAction;
+export type BuildEvent = BuildAction & {
+  /** Older Advance Wars events predate recorded prices and use the base price. */
+  cost?: number;
+};
 export type LaunchMissileEvent = LaunchMissileAction;
 export type RepairEvent = RepairAction;
 export type WaitEvent = WaitAction;
@@ -185,7 +188,7 @@ export type NonStoredEvent = WithPlayer &
       }
     | {
         type: "player-picked-co";
-        coId: COID;
+        coId: MatchCommander;
       }
     | {
         type: "player-picked-army";
@@ -204,4 +207,6 @@ export type NonStoredEvent = WithPlayer &
       }
   );
 
-export type Emittable = (EmittableEvent | NonStoredEvent) & { matchId: string };
+export type Emittable = (EmittableEvent | NonStoredEvent | { type: "starcraft-state-changed" }) & {
+  matchId: string;
+};

@@ -4,7 +4,9 @@ import Select from "frontend/components/layout/Select";
 import SquareButton from "frontend/components/layout/SquareButton";
 import { usePlayers } from "frontend/context/players";
 import { trpc } from "frontend/utils/trpc-client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { starcraftRuleset } from "shared/schemas/game-version";
+import { properties } from "shared/starcraft/terrain";
 
 type Props = {
   currentPlayer: Player | undefined;
@@ -14,132 +16,152 @@ type Props = {
 export default function CreateMatch({ currentPlayer, setCurrentPlayer }: Props) {
   const { ownedPlayers } = usePlayers();
   const utils = trpc.useUtils();
-
-  // Get map data
-  const { data: mapQuery, isLoading: isLoadingMapQuery } = trpc.map.getAll.useQuery(undefined, {
-    onSuccess: (onSuccessMaps) => {
-      setCurrentMapId(onSuccessMaps[0].id);
-      setSelectMap({
-        label: onSuccessMaps[0].name,
-        value: onSuccessMaps[0].id,
-      });
-    },
-  });
-  const [currentMapId, setCurrentMapId] = useState<string>();
+  const { data: mapQuery, isLoading: isLoadingMapQuery } = trpc.map.getAll.useQuery();
   const createMatchMutation = trpc.match.create.useMutation({
     onSuccess() {
       void utils.match.invalidate();
     },
   });
 
-  // Select Logic
-  const players: SelectOption[] = [];
-  ownedPlayers?.forEach((player) => players.push({ label: player.name, value: player.id }));
-  const maps: SelectOption[] = [];
-  mapQuery?.forEach((map) => maps.push({ label: map.name, value: map.id }));
+  const [mapId, setMapId] = useState<string>();
+  const [isStarcraft, setIsStarcraft] = useState(false);
+  const [startingFunds, setStartingFunds] = useState(0);
+  const [fundsPerProperty, setFundsPerProperty] = useState<number>(properties.factory.income);
+  const [fogOfWar, setFogOfWar] = useState(false);
 
-  const [selectPlayer, setSelectPlayer] = useState<SelectOption | undefined>({
-    label: "No player selected",
-    value: "",
-  });
-  const [selectMap, setSelectMap] = useState<SelectOption | undefined>({
-    label: "No map selected",
-    value: "",
-  });
+  const players = ownedPlayers?.map((player) => ({ label: player.name, value: player.id })) ?? [];
+  const maps = mapQuery?.filter((map) => !isStarcraft || map.productionOnly) ?? [];
+  const map = maps.find((candidate) => candidate.id === mapId) ?? maps[0];
+  const validMinerals = [startingFunds, fundsPerProperty].every(
+    (funds) => Number.isSafeInteger(funds) && funds >= 0,
+  );
 
-  // Fills the players Select when every time ownedplayers is changed
-  useEffect(() => {
-    if (currentPlayer) {
-      setSelectPlayer({
-        label: currentPlayer.name,
-        value: currentPlayer.id,
-      });
-    }
-  }, [currentPlayer]);
-
-  const createMatchHandler = async () => {
-    if (currentMapId == null || !currentPlayer) {
+  const createMatch = () => {
+    if (map === undefined || currentPlayer === undefined || (isStarcraft && !validMinerals)) {
       return;
     }
 
-    await createMatchMutation.mutateAsync({
+    createMatchMutation.mutate({
       rules: {
         bannedUnitTypes: [],
         captureLimit: 50,
         dayLimit: 50,
-        fogOfWar: false,
-        fundsPerProperty: 1000,
+        fogOfWar: isStarcraft && fogOfWar,
+        fundsPerProperty: isStarcraft ? fundsPerProperty : 1000,
         unitCapPerPlayer: 50,
         weatherSetting: "clear",
         labUnitTypes: [],
-        //TODO: There needs to be more logic regarding how teamMapping will work, specially beyond 2 players
-        teamMapping: [0, 1],
+        teamMapping: Array.from({ length: map.numberOfPlayers }, (_, slot) => slot),
+        ...(isStarcraft ? { ruleset: starcraftRuleset, startingFunds } : {}),
       },
-      mapId: currentMapId,
+      mapId: map.id,
       playerId: currentPlayer.id,
     });
   };
 
-  const selectPlayerHandler = (o: SelectOption | undefined) => {
-    if (!ownedPlayers) {
-      return;
+  const selectPlayer = (option: SelectOption | undefined) => {
+    const player = ownedPlayers?.find((candidate) => candidate.id === option?.value);
+
+    if (player !== undefined) {
+      setCurrentPlayer(player);
     }
-
-    setSelectPlayer(o);
-    const newCurrentPlayer = ownedPlayers.find((p) => p.id === o?.value);
-
-    if (newCurrentPlayer) {
-      setCurrentPlayer(newCurrentPlayer);
-    }
-
-    void utils.match.invalidate();
-  };
-
-  const selectMapHandler = (o: SelectOption | undefined) => {
-    setSelectMap(o);
-    const newCurrentMap = mapQuery?.find((p) => p.id === o?.value);
-    setCurrentMapId(newCurrentMap?.id);
   };
 
   return (
     <div className="@w-full">
-      <h1>Match Page</h1>
-      <p>
-        To create a match, first change Current Player to any other player. Then click on create
-        game.
-      </p>
-      <br />
+      <h1>Create a match</h1>
       {ownedPlayers ? (
         <div className="@flex @flex-col smallscreen:@flex-row @justify-center @items-center @py-2 @pb-6">
-          <p className="@px-0 smallscreen:@pr-8">Current Player: </p>
+          <p className="@px-0 smallscreen:@pr-8">Current Player</p>
           <Select
             className="@relative @w-64 @my-4 smallscreen:@m-0"
             options={players}
-            value={selectPlayer}
-            onChange={selectPlayerHandler}
+            value={
+              players.find((player) => player.value === currentPlayer?.id) ?? {
+                label: "Select a player",
+                value: "",
+              }
+            }
+            onChange={selectPlayer}
           />
         </div>
       ) : (
-        <p>Loading Players...</p>
+        <p>Loading players…</p>
       )}
 
-      <div className="@flex @flex-col smallscreen:@flex-row @items-center @justify-center @gap-5 @py-0 smallscreen:@py-4">
+      <div className="@flex @flex-wrap @items-center @justify-center @gap-4 @px-4 @py-4">
+        <label className="@flex @items-center @gap-2">
+          Ruleset
+          <select
+            className="@rounded @bg-bg-tertiary @p-2"
+            value={isStarcraft ? starcraftRuleset : "advance-wars"}
+            onChange={(event) => setIsStarcraft(event.target.value === starcraftRuleset)}
+          >
+            <option value="advance-wars">Advance Wars</option>
+            <option value={starcraftRuleset}>StarCraft Wars</option>
+          </select>
+        </label>
         {isLoadingMapQuery ? (
-          <p>Loading maps...</p>
+          <p>Loading maps…</p>
+        ) : map === undefined ? (
+          <p>No eligible maps available</p>
         ) : (
-          <div className="@flex @flex-col @items-center">
-            <Select
-              className="@w-64 smallscreen:@w-96"
-              options={maps}
-              value={selectMap}
-              onChange={selectMapHandler}
-            />
-          </div>
+          <Select
+            className="@w-64 smallscreen:@w-96"
+            options={maps.map((candidate) => ({ label: candidate.name, value: candidate.id }))}
+            value={{ label: map.name, value: map.id }}
+            onChange={(option) =>
+              setMapId(typeof option?.value === "string" ? option.value : undefined)
+            }
+          />
         )}
-        <div className="@pt-4 smallscreen:@py-0 @px-2 @w-64 @h-16 smallscreen:@h-12">
-          <SquareButton onClick={() => void createMatchHandler()}>Create game</SquareButton>
+        <div className="@w-40 @h-12">
+          <SquareButton
+            onClick={createMatch}
+            disabled={
+              createMatchMutation.isLoading ||
+              map === undefined ||
+              currentPlayer === undefined ||
+              (isStarcraft && !validMinerals)
+            }
+          >
+            Create game
+          </SquareButton>
         </div>
       </div>
+      {isStarcraft && (
+        <div className="@flex @flex-wrap @items-center @justify-center @gap-4 @px-4">
+          <label className="@flex @items-center @gap-2">
+            Starting minerals
+            <input
+              className="@w-24 @rounded @bg-bg-tertiary @p-1"
+              type="number"
+              min={0}
+              value={startingFunds}
+              onChange={(event) => setStartingFunds(Number(event.target.value))}
+            />
+          </label>
+          <label className="@flex @items-center @gap-2">
+            Minerals per property
+            <input
+              className="@w-24 @rounded @bg-bg-tertiary @p-1"
+              type="number"
+              min={0}
+              value={fundsPerProperty}
+              onChange={(event) => setFundsPerProperty(Number(event.target.value))}
+            />
+          </label>
+          <label className="@flex @items-center @gap-2">
+            <input
+              type="checkbox"
+              checked={fogOfWar}
+              onChange={(event) => setFogOfWar(event.target.checked)}
+            />
+            Fog of war
+          </label>
+        </div>
+      )}
+      {createMatchMutation.error && <p role="alert">{createMatchMutation.error.message}</p>}
     </div>
   );
 }

@@ -1,10 +1,12 @@
 import type { COPowerState } from "shared/match-logic/co";
 import { getCOProperties } from "shared/match-logic/co";
 import type { Hooks } from "shared/match-logic/co-hooks";
-import type { CO } from "shared/schemas/co";
-import type { GameVersion } from "shared/schemas/game-version";
+import type { CO, COID } from "shared/schemas/co";
+import { starcraftRuleset, type GameVersion } from "shared/schemas/game-version";
 import type { Tile } from "shared/schemas/tile";
 import type { UnitWithVisibleStats } from "shared/schemas/unit";
+import { commanders, powerMeterRules } from "shared/starcraft/commanders";
+import { givesStarcraftIncome } from "shared/starcraft/map-tiles";
 import type { ChangeableTile, PlayerInMatch } from "shared/types/server-match-state";
 import { versionPropertiesMap } from "../match-logic/game-constants/version-properties";
 import type { MatchWrapper } from "./match";
@@ -53,6 +55,10 @@ export class PlayerInMatchWrapper {
   }
 
   getHook<HookType extends keyof Hooks>(hookType: HookType) {
+    if (this.data.coId.version === starcraftRuleset) {
+      return undefined;
+    }
+
     const COProperties = getCOProperties(this.data.coId);
 
     switch (this.data.COPowerState) {
@@ -65,8 +71,20 @@ export class PlayerInMatchWrapper {
     }
   }
 
+  getAdvanceWarsCommander(): COID {
+    if (this.data.coId.version === starcraftRuleset) {
+      throw new Error("Advance Wars rules require an Advance Wars commander");
+    }
+
+    return this.data.coId;
+  }
+
+  getAdvanceWarsVersion() {
+    return this.match.rules.gameVersion ?? this.getAdvanceWarsCommander().version;
+  }
+
   getVersionProperties() {
-    return versionPropertiesMap[this.match.rules.gameVersion ?? this.data.coId.version];
+    return versionPropertiesMap[this.getAdvanceWarsVersion()];
   }
 
   /**
@@ -88,6 +106,16 @@ export class PlayerInMatchWrapper {
   }
 
   getPowerStarCost() {
+    if (this.data.coId.version === starcraftRuleset) {
+      const { initialChargePerStar, costIncreasePerActivationPercent, maximumCostPercent } =
+        powerMeterRules;
+      const percent = Math.min(
+        100 + this.data.timesPowerUsed * costIncreasePerActivationPercent,
+        maximumCostPercent,
+      );
+      return (initialChargePerStar * percent) / 100;
+    }
+
     const versionProperties = this.getVersionProperties();
     return (
       versionProperties.baseStarValue *
@@ -96,6 +124,10 @@ export class PlayerInMatchWrapper {
   }
 
   getMaxPowerMeter() {
+    if (this.data.coId.version === starcraftRuleset) {
+      return commanders[this.data.coId.name].superPower.stars * this.getPowerStarCost();
+    }
+
     const COPowers = getCOProperties(this.data.coId).powers;
 
     if (COPowers.superCOPower !== undefined) {
@@ -134,6 +166,14 @@ export class PlayerInMatchWrapper {
   }
 
   getFundsPerTurn() {
+    if (this.match.isStarcraft()) {
+      return (
+        this.match.changeableTiles.filter(
+          (tile) => "playerSlot" in tile && this.owns(tile) && givesStarcraftIncome(tile.type),
+        ).length * this.match.rules.fundsPerProperty
+      );
+    }
+
     let numberOfFundsGivingProperties = 0;
 
     for (const changeableTile of this.match.changeableTiles) {

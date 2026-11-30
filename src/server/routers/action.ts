@@ -1,6 +1,9 @@
+import { TRPCError } from "@trpc/server";
 import { observable } from "@trpc/server/observable";
 import { emit, subscribe } from "server/emitter/event-emitter";
+import { serializeMatchMutation } from "server/match-mutations";
 import { prisma } from "server/prisma/prisma-client";
+import { DispatchableError } from "shared/DispatchedError";
 import {
   validateMainActionAndToEvent,
   validateSubActionAndToEvent,
@@ -9,7 +12,7 @@ import {
   applyMainEventToMatch,
   applySubEventToMatch,
 } from "shared/match-logic/events/apply-event-to-match";
-import { mainActionSchema } from "shared/schemas/action";
+import { mainActionSchema, type MainAction } from "shared/schemas/action";
 import { getFinalPositionSafe } from "shared/schemas/position";
 import type {
   Emittable,
@@ -18,7 +21,7 @@ import type {
   MainEventWithSubEvents,
   SubEvent,
 } from "shared/types/events";
-import type { PlayerInMatchWrapper } from "shared/wrappers/player-in-match";
+import type { MatchWrapper } from "shared/wrappers/match";
 import { mainEventToEmittables } from "../../shared/match-logic/events/event-to-emittable";
 import { updateMoveVision } from "../../shared/match-logic/events/handlers/move";
 import { fillDiscoveredUnitsAndProperties } from "../../shared/match-logic/events/vision-update";
@@ -38,126 +41,194 @@ const attachSubEvent = (
   return mainEventWithoutSubEvent;
 };
 
+function emitActionEvents(match: MatchWrapper, events: (EmittableEvent | undefined)[]) {
+  for (const event of events) {
+    if (event === undefined) {
+      continue;
+    }
+
+    const team = match.teams.find((candidate) => candidate.index === event.teamIndex);
+
+    for (const player of team?.players ?? []) {
+      emit(player.data.id, { ...event, matchId: match.id });
+    }
+  }
+}
+
+async function persistProductionAction(match: MatchWrapper, action: MainEventsWithoutSubEvents) {
+  const event = attachSubEvent(action, { type: "wait" });
+  const moveObservers =
+    event.type === "move"
+      ? match.teams.filter((team) => team.canSeeUnitAtPosition(event.path[0]))
+      : [];
+
+  // These actions are fully validated before saving. Publish only after the event is durable.
+  await prisma.event.create({ data: { matchId: match.id, content: event } });
+  applyMainEventToMatch(match, event);
+
+  if (!match.isStarcraft()) {
+    const events = mainEventToEmittables(match, event);
+    fillDiscoveredUnitsAndProperties(match, events);
+    emitActionEvents(match, events);
+    return;
+  }
+
+  for (const team of match.teams) {
+    const seesAction =
+      event.type === "passTurn" ||
+      (event.type === "build" && team.canSeeUnitAtPosition(event.position)) ||
+      (event.type === "move" &&
+        (moveObservers.includes(team) ||
+          team.canSeeUnitAtPosition(getFinalPositionSafe(event.path))));
+
+    if (seesAction) {
+      for (const player of team.players) {
+        emit(player.data.id, { matchId: match.id, type: "starcraft-state-changed" });
+      }
+    }
+
+    // StarCraft clients refetch their permitted snapshot on notification.
+    team.vision?.getDiscoveredPositionsAndClear();
+    team.vision?.getUndiscoveredPositionsAndClear();
+  }
+}
+
+function validateAction(match: MatchWrapper, input: MainAction) {
+  try {
+    return validateMainActionAndToEvent(match, input);
+  } catch (error) {
+    if (error instanceof DispatchableError) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
+    }
+
+    throw error;
+  }
+}
+
 export const actionRouter = router({
   send: playerInMatchBaseProcedure
     .input(mainActionSchema)
-    .mutation(async ({ input, ctx: { match } }) => {
-      /**
-       * EXTREMELY IMPORTANT! This order MUST be followed, otherwise some things may not have required information:
-       * 1. Move action to event
-       * 2. Apply move event to match
-       * 3. Sub action to event
-       * 4. Sub event to emittable sub events
-       * 5. Move event to emittable move events
-       * 6. Update move event vision
-       * 7. Apply sub event to match and update sub event vision
-       * 8. Add new discovered info (vision) to emittable events
-       * 9. Emit emittable events
-       * 10. Save event
-       */
+    .mutation(({ input, ctx: { match, currentPlayer } }) =>
+      serializeMatchMutation(match, async () => {
+        if (match.status !== "playing") {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "The match must be playing" });
+        }
 
-      console.log("Received action:", input);
+        const turnPlayer = match.getCurrentTurnPlayer();
 
-      /* 1. Move action to event */
-      const mainEventWithoutSubEvent = validateMainActionAndToEvent(match, input);
+        if (turnPlayer.data.id !== currentPlayer.id || turnPlayer.data.status !== "alive") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "It's not your turn" });
+        }
 
-      // if there was a trap or join/load, the default subEvent is "wait" (check must be done before moving the unit)
-      const isJoinOrLoad =
-        mainEventWithoutSubEvent.type === "move" &&
-        match.getUnit(getFinalPositionSafe(mainEventWithoutSubEvent.path)) !== undefined &&
-        getFinalPositionSafe(mainEventWithoutSubEvent.path) !== mainEventWithoutSubEvent.path[0];
+        const mainEventWithoutSubEvent = validateAction(match, input);
 
-      /* 2. Apply move event to match */
-      applyMainEventToMatch(match, mainEventWithoutSubEvent);
+        if (match.isStarcraft() || mainEventWithoutSubEvent.type === "build") {
+          await persistProductionAction(match, mainEventWithoutSubEvent);
+          return;
+        }
+        /**
+         * EXTREMELY IMPORTANT! This order MUST be followed, otherwise some things may not have required information:
+         * 1. Move action to event
+         * 2. Apply move event to match
+         * 3. Sub action to event
+         * 4. Sub event to emittable sub events
+         * 5. Move event to emittable move events
+         * 6. Update move event vision
+         * 7. Apply sub event to match and update sub event vision
+         * 8. Add new discovered info (vision) to emittable events
+         * 9. Emit emittable events
+         * 10. Save event
+         */
 
-      /**
-       * TODO important!
-       * we must try-catch the subEvent generation and applying
-       * and then apply the "wait" subEvent as a fallback.
-       * otherwise bugs or invalid moves would cause a desync
-       * between server match state and database/client state
-       * because we stop about here and don't store/emit.
-       */
+        // if there was a trap or join/load, the default subEvent is "wait" (check must be done before moving the unit)
+        const isJoinOrLoad =
+          mainEventWithoutSubEvent.type === "move" &&
+          match.getUnit(getFinalPositionSafe(mainEventWithoutSubEvent.path)) !== undefined &&
+          getFinalPositionSafe(mainEventWithoutSubEvent.path) !== mainEventWithoutSubEvent.path[0];
 
-      let emittableEvents: (EmittableEvent | undefined)[]; // undefined means that team doesn't receive the event
+        /* 2. Apply move event to match */
+        applyMainEventToMatch(match, mainEventWithoutSubEvent);
 
-      // having this subEvent variable is shitty code but it's type-safe and good enough for now.
-      let subEvent: SubEvent = { type: "wait" };
+        /**
+         * TODO important!
+         * we must try-catch the subEvent generation and applying
+         * and then apply the "wait" subEvent as a fallback.
+         * otherwise bugs or invalid moves would cause a desync
+         * between server match state and database/client state
+         * because we stop about here and don't store/emit.
+         */
 
-      if (mainEventWithoutSubEvent.type === "move" && input.type === "move") {
-        // second condition is only needed for type-gating input event
+        let emittableEvents: (EmittableEvent | undefined)[]; // undefined means that team doesn't receive the event
 
-        /* 3. Sub action to event */
-        const mainEventWithSubEvent: MainEventWithSubEvents = {
-          ...mainEventWithoutSubEvent,
-          subEvent: {
-            type: "wait",
+        // having this subEvent variable is shitty code but it's type-safe and good enough for now.
+        let subEvent: SubEvent = { type: "wait" };
+
+        if (mainEventWithoutSubEvent.type === "move" && input.type === "move") {
+          // second condition is only needed for type-gating input event
+
+          /* 3. Sub action to event */
+          const mainEventWithSubEvent: MainEventWithSubEvents = {
+            ...mainEventWithoutSubEvent,
+            subEvent: {
+              type: "wait",
+            },
+          };
+
+          if (!mainEventWithoutSubEvent.trap && !isJoinOrLoad) {
+            mainEventWithSubEvent.subEvent = validateSubActionAndToEvent(match, input);
+          }
+
+          /* 4. Sub event to emittable sub events (done inside, first)*/
+          /* 5. Move event to emittable move events */
+          emittableEvents = mainEventToEmittables(match, mainEventWithSubEvent);
+
+          /* 6. Update move event vision */
+          updateMoveVision(match, mainEventWithSubEvent);
+
+          /* 7. Apply sub event to match and update sub event vision */
+          applySubEventToMatch(match, mainEventWithSubEvent);
+          subEvent = mainEventWithSubEvent.subEvent;
+        } else {
+          emittableEvents = mainEventToEmittables(match, mainEventWithoutSubEvent);
+        }
+
+        /* 8. Update move vision (and add new vision in general to emittable events) */
+        fillDiscoveredUnitsAndProperties(match, emittableEvents);
+
+        /* 9. Emit emittable events */
+        emitActionEvents(match, emittableEvents);
+
+        /* 10. Save event */
+        // const eventOnDB = await prisma.event.create({
+        await prisma.event.create({
+          data: {
+            matchId: input.matchId,
+            content: attachSubEvent(mainEventWithoutSubEvent, subEvent),
           },
-        };
+        });
 
-        if (!mainEventWithoutSubEvent.trap && !isJoinOrLoad) {
-          mainEventWithSubEvent.subEvent = validateSubActionAndToEvent(match, input);
-        }
+        // TODO we still need something like the following to handle timeout eliminations.
 
-        /* 4. Sub event to emittable sub events (done inside, first)*/
-        /* 5. Move event to emittable move events */
-        emittableEvents = mainEventToEmittables(match, mainEventWithSubEvent);
+        // if (playerEliminatedEvent !== null) {
+        //   applyMainEventToMatch(match, playerEliminatedEvent);
 
-        /* 6. Update move event vision */
-        updateMoveVision(match, mainEventWithSubEvent);
+        //   const eliminationEventOnDB = await prisma.event.create({
+        //     data: {
+        //       content: playerEliminatedEvent,
+        //       matchId: match.id
+        //     }
+        //   })
 
-        /* 7. Apply sub event to match and update sub event vision */
-        applySubEventToMatch(match, mainEventWithSubEvent);
-        subEvent = mainEventWithSubEvent.subEvent;
-      } else {
-        emittableEvents = mainEventToEmittables(match, mainEventWithoutSubEvent);
-      }
+        //   const emittableEliminationEvent: EmittableEvent = {
+        //     ...playerEliminatedEvent,
+        //     matchId: match.id,
+        //     index: eliminationEventOnDB.index
+        //   }
 
-      /* 8. Update move vision (and add new vision in general to emittable events) */
-      fillDiscoveredUnitsAndProperties(match, emittableEvents);
-
-      /* 9. Emit emittable events */
-      // TODO @function either this function gets a list of emittables, or we iterate through them here.
-      //  undefined means that team shouldn't receive the event
-      //  emittableEvents[i] is from match.teams[i]. emittableEvents has one extra "no team"(spectator) at the end
-      emittableEvents.forEach((emittableEvent: EmittableEvent | undefined) => {
-        if (emittableEvent) {
-          match.teams[emittableEvent.teamIndex].players.forEach((player: PlayerInMatchWrapper) => {
-            emit(player.data.id, { ...emittableEvent, matchId: match.id });
-          });
-        }
-      });
-
-      /* 10. Save event */
-      // const eventOnDB = await prisma.event.create({
-      await prisma.event.create({
-        data: {
-          matchId: input.matchId,
-          content: attachSubEvent(mainEventWithoutSubEvent, subEvent),
-        },
-      });
-
-      // TODO we still need something like the following to handle timeout eliminations.
-
-      // if (playerEliminatedEvent !== null) {
-      //   applyMainEventToMatch(match, playerEliminatedEvent);
-
-      //   const eliminationEventOnDB = await prisma.event.create({
-      //     data: {
-      //       content: playerEliminatedEvent,
-      //       matchId: match.id
-      //     }
-      //   })
-
-      //   const emittableEliminationEvent: EmittableEvent = {
-      //     ...playerEliminatedEvent,
-      //     matchId: match.id,
-      //     index: eliminationEventOnDB.index
-      //   }
-
-      //   emit(emittableEliminationEvent)
-      // }
-    }),
+        //   emit(emittableEliminationEvent)
+        // }
+      }),
+    ),
   onEvent: matchBaseProcedure.subscription(({ ctx: { match, currentPlayer } }) =>
     observable<Emittable>((emit) => subscribe(match.id, currentPlayer.id, emit.next)),
   ),

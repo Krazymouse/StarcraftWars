@@ -3,6 +3,7 @@ import { clamp } from "shared/math-utils";
 import type { Position } from "shared/schemas/position";
 import { getNeighbourPositions, isSamePosition } from "shared/schemas/position";
 import type { UnitType, WWUnit } from "shared/schemas/unit";
+import { getStarcraftMovementCost } from "shared/starcraft/map-tiles";
 import { getBaseMovementCost } from "../match-logic/movement-cost";
 import { getWeatherSpecialMovement } from "../match-logic/weather";
 import type { MatchWrapper } from "./match";
@@ -38,29 +39,34 @@ export class UnitWrapper<
   }
 
   // FUEL AND AMMO *************************************************************
-  getFuel() {
-    if (this.data.stats === "hidden") {
-      return this.properties.initialFuel;
+  getFuel(): number | null {
+    if (!("initialFuel" in this.properties)) {
+      return null;
     }
 
-    return this.data.stats.fuel;
+    const { stats } = this.data;
+    return stats !== "hidden" && "fuel" in stats ? stats.fuel : this.properties.initialFuel;
   }
 
   setFuel(newFuel: number) {
-    if (this.data.stats === "hidden") {
-      return;
-    }
+    const { stats } = this.data;
 
-    this.data.stats.fuel = clamp(0, newFuel, this.properties.initialFuel);
+    if (stats !== "hidden" && "fuel" in stats && "initialFuel" in this.properties) {
+      stats.fuel = clamp(0, newFuel, this.properties.initialFuel);
+    }
   }
 
   drainFuel(fuelAmount: number) {
-    if (this.data.stats === "hidden") {
-      // hidden can only be true on client
-      return;
-    }
+    const currentFuel = this.getFuel();
 
-    this.setFuel(this.data.stats.fuel - fuelAmount);
+    if (currentFuel !== null) {
+      this.setFuel(currentFuel - fuelAmount);
+    }
+  }
+
+  getEnergy(): number | null {
+    const { stats } = this.data;
+    return stats !== "hidden" && "energy" in stats ? (stats.energy ?? null) : null;
   }
 
   /**
@@ -68,26 +74,24 @@ export class UnitWrapper<
    */
   getAmmo() {
     if (this.data.stats === "hidden") {
-      return "initialAmmo" in this.properties ? this.properties.initialAmmo : null;
+      return "initialAmmo" in this.properties ? (this.properties.initialAmmo ?? null) : null;
     }
 
     if (!("ammo" in this.data.stats)) {
       return null;
     }
 
-    return this.data.stats.ammo;
+    return this.data.stats.ammo ?? null;
   }
 
   setAmmo(newAmmo: number) {
-    if (
-      this.data.stats === "hidden" ||
-      !("ammo" in this.data.stats) ||
-      !("initialAmmo" in this.properties)
-    ) {
+    const capacity = "initialAmmo" in this.properties ? this.properties.initialAmmo : undefined;
+
+    if (this.data.stats === "hidden" || !("ammo" in this.data.stats) || capacity === undefined) {
       return;
     }
 
-    this.data.stats.ammo = clamp(0, newAmmo, this.properties.initialAmmo);
+    this.data.stats.ammo = clamp(0, newAmmo, capacity);
   }
 
   useOneAmmo() {
@@ -95,9 +99,11 @@ export class UnitWrapper<
   }
 
   resupply() {
-    this.setFuel(this.properties.initialFuel);
+    if ("initialFuel" in this.properties) {
+      this.setFuel(this.properties.initialFuel);
+    }
 
-    if ("initialAmmo" in this.properties) {
+    if ("initialAmmo" in this.properties && this.properties.initialAmmo !== undefined) {
       this.setAmmo(this.properties.initialAmmo);
     }
   }
@@ -177,12 +183,16 @@ export class UnitWrapper<
 
   /** TODO checking fuel twice? */
   getMovementPoints() {
-    const { movementPoints, initialFuel } = this.properties;
+    const { movementPoints } = this.properties;
+
+    if ("ruleset" in this.properties) {
+      return movementPoints;
+    }
 
     const movementPointsHook = this.player.getHook("movementPoints");
     const modifiedMovement = movementPointsHook?.(movementPoints, this) ?? movementPoints;
 
-    const fuel = this.data.stats === "hidden" ? initialFuel : this.data.stats.fuel;
+    const fuel = this.getFuel() ?? this.properties.initialFuel;
 
     return Math.min(modifiedMovement, fuel);
   }
@@ -192,11 +202,17 @@ export class UnitWrapper<
    * `null` means impassible terrain.
    */
   getMovementCost(position: Position): number | null {
+    const tile = this.match.getTile(position);
+
+    if ("ruleset" in this.properties) {
+      return getStarcraftMovementCost(this.properties.movementType, tile.type);
+    }
+
     const baseMovementCost = getBaseMovementCost(
-      unitPropertiesMap[this.data.type].movementType,
+      this.properties.movementType,
       getWeatherSpecialMovement(this.player),
-      this.match.getTile(position).type,
-      this.match.rules.gameVersion ?? this.player.data.coId.version,
+      tile.type,
+      this.player.getAdvanceWarsVersion(),
     );
 
     if (baseMovementCost === null) {
@@ -225,7 +241,7 @@ export class UnitWrapper<
   isIndirect(): this is UnitWrapper<
     "artillery" | "missile" | "battleship" | "carrier" | "pipeRunner" | "rocket"
   > {
-    if (!("attackRange" in this.properties)) {
+    if ("ruleset" in this.properties || !("attackRange" in this.properties)) {
       return false;
     }
 
@@ -233,22 +249,25 @@ export class UnitWrapper<
   }
 
   getAttackRange(): { minRange: number; maxRange: number } | undefined {
-    const unitProperties = unitPropertiesMap[this.data.type];
+    const range = "attackRange" in this.properties ? this.properties.attackRange : undefined;
 
-    if (!("attackRange" in unitProperties)) {
+    if (range === undefined) {
       return undefined;
     }
 
-    let maximumAttackRange =
-      unitProperties.attackRange[1] - (this.match.getCurrentWeather() === "sandstorm" ? 1 : 0);
+    if ("ruleset" in this.properties) {
+      return { minRange: range[0], maxRange: range[1] };
+    }
+
+    let maximumAttackRange = range[1] - (this.match.getCurrentWeather() === "sandstorm" ? 1 : 0);
     maximumAttackRange =
       this.player.getHook("attackRange")?.(maximumAttackRange, this) ?? maximumAttackRange;
 
     // we'll need this logic to prevent e.g. Max from having
     // [2, 1] artillery attack range in sandstorms.
-    maximumAttackRange = Math.max(unitProperties.attackRange[0], maximumAttackRange);
+    maximumAttackRange = Math.max(range[0], maximumAttackRange);
 
-    return { minRange: unitProperties.attackRange[0], maxRange: maximumAttackRange };
+    return { minRange: range[0], maxRange: maximumAttackRange };
   }
 
   isInfantryOrMech(): this is UnitWrapper<"infantry" | "mech"> {

@@ -20,9 +20,10 @@ export const usePixi = (
   match: MatchWrapper<ChangeableTileWithSprite, FrontendUnit>,
   spriteSheets: LoadedSpriteSheet,
   player: PlayerInMatchWrapper,
+  eventTrigger: number,
 ) => {
   //containers holding pixi elements
-  const pixiCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pixiHostRef = useRef<HTMLDivElement | null>(null);
   const mapContainerRef = useRef<Container<DisplayObject> | null>(null);
   const unitContainerRef = useRef<Container<DisplayObject> | null>(null);
   const interactiveContainerRef = useRef<Container<DisplayObject> | null>(null);
@@ -39,10 +40,16 @@ export const usePixi = (
   const pathRef = useRef<Position[] | null>(null);
 
   const { actionMutation } = trpcActions();
+  const { mutateAsync } = actionMutation;
 
   useEffect(() => {
-    const app = new Application({
-      view: pixiCanvasRef.current ?? undefined,
+    const host = pixiHostRef.current;
+
+    if (host === null) {
+      return;
+    }
+
+    const app = new Application<HTMLCanvasElement>({
       autoDensity: true,
       resolution: window.devicePixelRatio,
       backgroundColor: "#000b2c",
@@ -50,12 +57,19 @@ export const usePixi = (
       height: match.map.height * renderedTileSize + renderedTileSize,
     });
 
+    app.view.style.imageRendering = "pixelated";
+    host.appendChild(app.view);
+
     const sendAction = async (action: MainAction) => {
-      await actionMutation.mutateAsync({
-        playerId: player.data.id,
-        matchId: match.id,
-        ...action,
-      });
+      try {
+        await mutateAsync({
+          playerId: player.data.id,
+          matchId: match.id,
+          ...action,
+        });
+      } catch {
+        // The mutation exposes the error beside the match controls.
+      }
     };
 
     const onTileClick = async (pos: Position) => {
@@ -118,17 +132,12 @@ export const usePixi = (
     mapContainerRef.current.eventMode = "static";
 
     return () => {
-      app.stop();
-
-      for (const tile of interactiveContainer.children) {
-        tile.off("pointertap");
-        tile.off("pointerenter");
-      }
+      currentUnitClickedRef.current = null;
+      moveTilesRef.current = null;
+      pathRef.current = null;
+      app.destroy(true, { children: true });
     };
-  }, [actionMutation, match, player, spriteSheets]);
+  }, [eventTrigger, match, mutateAsync, player, spriteSheets]);
 
-  return {
-    pixiCanvasRef,
-    mapContainerRef,
-  };
+  return { pixiHostRef, actionError: actionMutation.error?.message };
 };

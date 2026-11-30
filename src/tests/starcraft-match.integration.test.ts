@@ -1,0 +1,247 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import test from "node:test";
+import { MatchStore } from "server/match-store";
+import { prisma } from "server/prisma/prisma-client";
+import { appRouter } from "server/routers/app";
+import { starcraftRuleset } from "shared/schemas/game-version";
+import type { MatchRules } from "shared/schemas/match-rules";
+import type { Tile } from "shared/schemas/tile";
+import type { Emittable } from "shared/types/events";
+
+void test(
+  "StarCraft production is authorized, persisted once, and reconstructed from ordered Prisma events",
+  { skip: process.env.STARCRAFT_TEST_DATABASE !== "1" },
+  async (context) => {
+    context.after(() => prisma.$disconnect());
+
+    const fixtureName = `starcraft-test-${randomUUID()}`;
+    const user = await prisma.user.create({
+      data: {
+        name: fixtureName,
+        identities: {
+          create: ["Raynor", "Artanis", "Spectator"].map((name) => ({
+            name: `${fixtureName}-${name}`,
+            displayName: name,
+          })),
+        },
+      },
+      include: { identities: { orderBy: { displayName: "desc" } } },
+    });
+    const raynor = user.identities.find((player) => player.displayName === "Raynor")!;
+    const artanis = user.identities.find((player) => player.displayName === "Artanis")!;
+    const spectator = user.identities.find((player) => player.displayName === "Spectator")!;
+
+    const tiles: Tile[][] = Array.from({ length: 3 }, () =>
+      Array.from({ length: 18 }, () => ({ type: "plain", variant: "normal" })),
+    );
+    tiles[0][0] = { type: "base", playerSlot: 0 };
+    tiles[0][1] = { type: "port", playerSlot: 0 };
+    tiles[0][2] = { type: "airport", playerSlot: 0 };
+    tiles[2][15] = { type: "base", playerSlot: 1 };
+    tiles[2][16] = { type: "port", playerSlot: 1 };
+    tiles[2][17] = { type: "airport", playerSlot: 1 };
+
+    const map = await prisma.wWMap.create({
+      data: { name: fixtureName, numberOfPlayers: 2, tiles, predeployedUnits: [] },
+    });
+    const auth = appRouter.createCaller({
+      session: { user: { name: fixtureName }, expires: new Date(Date.now() + 60000).toISOString() },
+      req: undefined,
+      res: undefined,
+    });
+
+    const rules: MatchRules = {
+      ruleset: starcraftRuleset,
+      fogOfWar: true,
+      startingFunds: 500,
+      fundsPerProperty: 50,
+      bannedUnitTypes: [],
+      labUnitTypes: [],
+      unitCapPerPlayer: 2,
+      captureLimit: 50,
+      dayLimit: 50,
+      weatherSetting: "clear",
+      teamMapping: [4, 2],
+    };
+    await assert.rejects(
+      auth.match.create({
+        mapId: map.id,
+        playerId: raynor.id,
+        rules,
+        selectedCO: { name: "andy", version: "AW2" },
+      }),
+      /Commander belongs to a different ruleset/,
+    );
+
+    const { id: matchId } = await auth.match.create({ mapId: map.id, playerId: raynor.id, rules });
+
+    try {
+      const raynorInput = { matchId, playerId: raynor.id };
+      const artanisInput = { matchId, playerId: artanis.id };
+      const marine = {
+        ...raynorInput,
+        type: "build",
+        unitType: "marine",
+        position: [0, 0],
+      } as const;
+      const marineAction = { ...marine, position: [0, 0] as [number, number] };
+
+      await assert.rejects(auth.action.send(marineAction), /match must be playing/);
+      await assert.rejects(
+        auth.match.join({
+          ...artanisInput,
+          playerSlot: null,
+          selectedCO: { name: "andy", version: "AW2" },
+        }),
+        /Commander belongs to a different ruleset/,
+      );
+
+      await auth.match.join({
+        ...artanisInput,
+        playerSlot: null,
+        selectedCO: { name: "raynor", version: starcraftRuleset },
+      });
+      const mirror = await auth.match.full(artanisInput);
+      assert.ok(mirror.players.every((player) => player.coId.name === "raynor"));
+      const artanisColor = mirror.players.find((player) => player.id === artanis.id)?.army;
+      const raynorColor = mirror.players.find((player) => player.id === raynor.id)?.army;
+      assert.notEqual(artanisColor, raynorColor);
+      await auth.match.switchOptions({
+        ...artanisInput,
+        selectedCO: { name: "artanis", version: starcraftRuleset },
+      });
+
+      const ownEvents: Emittable[] = [];
+      const enemyEvents: Emittable[] = [];
+      const raynorEvents = (await auth.action.onEvent(raynorInput)).subscribe({
+        next: (event) => ownEvents.push(event),
+      });
+      const artanisEvents = (await auth.action.onEvent(artanisInput)).subscribe({
+        next: (event) => enemyEvents.push(event),
+      });
+
+      try {
+        await Promise.all([
+          auth.match.setReady({ ...raynorInput, readyState: true }),
+          auth.match.setReady({ ...artanisInput, readyState: true }),
+        ]);
+        const start = await auth.match.full(raynorInput);
+        assert.equal(start.players[0].funds, 650);
+        assert.equal(start.players[1].funds, 0);
+        assert.equal(start.players[1].army, artanisColor);
+        assert.deepEqual(start.players[0].research, []);
+        await assert.rejects(auth.match.full({ matchId, playerId: spectator.id }), /not a player/);
+
+        await assert.rejects(
+          auth.action.send({
+            ...artanisInput,
+            type: "build",
+            unitType: "zealot",
+            position: [15, 2],
+          }),
+          /not your turn/,
+        );
+
+        ownEvents.length = 0;
+        enemyEvents.length = 0;
+        const duplicateBuilds = await Promise.allSettled([
+          auth.action.send(marineAction),
+          auth.action.send(marineAction),
+        ]);
+        assert.deepEqual(duplicateBuilds.map((result) => result.status).sort(), [
+          "fulfilled",
+          "rejected",
+        ]);
+
+        const raynorState = await auth.match.full(raynorInput);
+        assert.equal(raynorState.players[0].funds, 600);
+        assert.equal(raynorState.units[0].type, "marine");
+        assert.equal(raynorState.units[0].isReady, false);
+        assert.equal((await auth.match.full(artanisInput)).units.length, 0);
+        assert.deepEqual(ownEvents, [{ matchId, type: "starcraft-state-changed" }]);
+        assert.deepEqual(enemyEvents, []);
+        await assert.rejects(
+          auth.match.adminUnwaitUnit({ ...raynorInput, position: [0, 0] }),
+          /controlled by turns/,
+        );
+
+        await auth.action.send({ ...raynorInput, type: "passTurn" });
+        await assert.rejects(
+          auth.action.send({
+            ...artanisInput,
+            type: "build",
+            unitType: "observer",
+            position: [17, 2],
+          }),
+          /unavailable at this facility/,
+        );
+        await auth.action.send({
+          ...artanisInput,
+          type: "build",
+          unitType: "observer",
+          position: [16, 2],
+        });
+        const artanisState = await auth.match.full(artanisInput);
+        assert.equal(artanisState.players[1].funds, 500);
+        assert.equal(artanisState.units[0].type, "observer");
+        assert.equal(artanisState.units[0].isReady, false);
+
+        await auth.action.send({ ...artanisInput, type: "passTurn" });
+        const raynorNextTurn = await auth.match.full(raynorInput);
+        assert.equal(raynorNextTurn.units[0].isReady, true);
+        assert.equal(raynorNextTurn.players[0].funds, 750);
+
+        const stored = await prisma.match.findUniqueOrThrow({
+          where: { id: matchId },
+          include: { Event: { orderBy: { index: "asc" } } },
+        });
+        assert.equal(stored.rules.ruleset, starcraftRuleset);
+        assert.deepEqual(
+          stored.playerState.map(({ funds }) => funds),
+          [500, 500],
+        );
+        assert.deepEqual(
+          stored.Event.map(({ content }) => content.type),
+          ["matchStart", "build", "passTurn", "build", "passTurn"],
+        );
+        assert.deepEqual(stored.Event[1].content, {
+          type: "build",
+          unitType: "marine",
+          position: [0, 0],
+          cost: 50,
+        });
+        assert.deepEqual(stored.Event[3].content, {
+          type: "build",
+          unitType: "observer",
+          position: [16, 2],
+          cost: 150,
+        });
+
+        const reloaded = new MatchStore();
+        await reloaded.rebuild();
+        const liveReplay = reloaded.get(matchId)!;
+        assert.deepEqual(
+          liveReplay.getAllPlayers().map((player) => player.data.funds),
+          [750, 500],
+        );
+        assert.deepEqual(
+          liveReplay.units.map((unit) => [unit.data.type, unit.data.isReady]),
+          [
+            ["marine", true],
+            ["observer", false],
+          ],
+        );
+      } finally {
+        raynorEvents.unsubscribe();
+        artanisEvents.unsubscribe();
+      }
+    } finally {
+      await prisma.event.deleteMany({ where: { matchId } });
+      await prisma.match.delete({ where: { id: matchId } });
+      await prisma.wWMap.delete({ where: { id: map.id } });
+      await prisma.player.deleteMany({ where: { userId: user.id } });
+      await prisma.user.delete({ where: { id: user.id } });
+    }
+  },
+);

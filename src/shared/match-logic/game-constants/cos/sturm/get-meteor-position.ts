@@ -62,7 +62,7 @@ export const getIndirectsMeteorPosition = (
         // duplicate value if unit is an indirect
         // (idk if it only counts for enemy units or for all units)
 
-        if ("attackRange" in unit.properties && unit.properties.attackRange[1] > 1) {
+        if ("attackRange" in unit.properties && (unit.properties.attackRange?.[1] ?? 0) > 1) {
           thisUnitValue *= 2;
         }
 

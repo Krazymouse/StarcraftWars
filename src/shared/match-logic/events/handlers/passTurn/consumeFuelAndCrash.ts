@@ -8,7 +8,7 @@ export function getTurnFuelConsumption(unit: UnitWrapper): number {
 
     if (unit.data.type === "transportCopter" || unit.data.type === "battleCopter") {
       fuelConsumed = 2;
-    } else if ("hidden" in unit.data && unit.data.hidden) {
+    } else if ("hidden" in unit.data && unit.data.hidden === true) {
       // hidden stealth
       fuelConsumed = 8;
     }
@@ -19,7 +19,7 @@ export function getTurnFuelConsumption(unit: UnitWrapper): number {
   } else if (unit.properties.facility === "port") {
     fuelConsumed = 1;
 
-    if ("hidden" in unit.data && unit.data.hidden) {
+    if ("hidden" in unit.data && unit.data.hidden === true) {
       // hidden sub
       fuelConsumed = 5;
     }

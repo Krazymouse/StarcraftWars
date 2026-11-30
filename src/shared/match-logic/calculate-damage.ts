@@ -154,7 +154,7 @@ export const calculateEngagementOutcome = (
 
   //check if defender can counterattack
   if (getDistance(attacker.data.position, defender.data.position) === 1) {
-    if ("attackRange" in defender.properties && defender.properties.attackRange[1] === 1) {
+    if ("attackRange" in defender.properties && defender.properties.attackRange?.[1] === 1) {
       //defender is melee, maybe can counterattack
       //temporarily subtract hp to calculate counter dmg
       const originalHP = defender.getHP();

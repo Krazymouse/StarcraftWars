@@ -1,5 +1,6 @@
 import type { LeagueType, Match, MatchStatus, Player, WWMap } from "@prisma/client";
 import { DispatchableError } from "shared/DispatchedError";
+import { starcraftRuleset } from "shared/schemas/game-version";
 import type { MatchRules } from "shared/schemas/match-rules";
 import type { PlayerSlot } from "shared/schemas/player-slot";
 import type { Position } from "shared/schemas/position";
@@ -66,6 +67,20 @@ export class MatchWrapper<
     const neutralPlayerInMatch = createNeutralPlayerInMatch();
     const neutralTeam = new TeamWrapper([neutralPlayerInMatch], this, -1);
     this.neutralPlayer = new PlayerInMatchWrapper(neutralPlayerInMatch, neutralTeam);
+
+    if (this.isStarcraft() && this.isFogOfWar()) {
+      this.refreshStarcraftVision();
+    }
+  }
+
+  isStarcraft(): boolean {
+    return this.rules.ruleset === starcraftRuleset;
+  }
+
+  refreshStarcraftVision() {
+    for (const team of this.teams) {
+      team.vision = new Vision(team);
+    }
   }
 
   isFogOfWar(): boolean {

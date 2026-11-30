@@ -1,307 +1,183 @@
 import type { Match, Player } from "@prisma/client";
 import { trpc } from "frontend/utils/trpc-client";
 import { useState } from "react";
-import type { Army } from "shared/schemas/army";
-import { armySchema } from "shared/schemas/army";
-import type { COID } from "shared/schemas/co";
-import { coSchema } from "shared/schemas/co";
+import { armySchema, type Army } from "shared/schemas/army";
+import { coSchema, type MatchCommander } from "shared/schemas/co";
+import { starcraftRuleset } from "shared/schemas/game-version";
+import { commanders } from "shared/starcraft/commanders";
+import { commanderIds } from "shared/starcraft/unit-registry";
 
-type matchData = {
+type Props = {
   playerID: Player["id"];
   matchID: Match["id"];
-  setCurrentPlayerOptions: React.Dispatch<
-    React.SetStateAction<{
-      CO: COID;
-      army: Army;
-      ready: boolean | undefined;
-      slot: number;
-    }>
-  >;
   inMatch: boolean;
+  isStarcraft: boolean;
   readyStatus: boolean;
-  selectedOptions: {
-    selectedArmies: Army[];
-    selectedSlots: number[];
-  };
-  setSelectedOptions: React.Dispatch<
-    React.SetStateAction<{
-      selectedArmies: Army[];
-      selectedSlots: number[];
-    }>
-  >;
+  occupiedColors: Army[];
+  occupiedSlots: number[];
   maxNumberOfPlayers: number;
 };
 
 export default function MatchCardSetup({
   playerID,
   matchID,
-  setCurrentPlayerOptions,
   inMatch,
+  isStarcraft,
   readyStatus,
-  selectedOptions,
-  setSelectedOptions,
+  occupiedColors,
+  occupiedSlots,
   maxNumberOfPlayers,
-}: matchData) {
+}: Props) {
   const utils = trpc.useUtils();
-  const switchOptions = trpc.match.switchOptions.useMutation();
+  const [menu, setMenu] = useState<"commander" | "color" | "slot">();
+  const input = { matchId: matchID, playerId: playerID };
 
-  const joinMatch = trpc.match.join.useMutation({
+  const switchOptions = trpc.match.switchOptions.useMutation({
     onSuccess() {
+      setMenu(undefined);
       void utils.match.invalidate();
     },
   });
-  const readyMatch = trpc.match.setReady.useMutation({
-    onSuccess() {
-      void utils.match.invalidate();
-    },
-  });
-  const leaveMatch = trpc.match.leave.useMutation({
-    onSuccess() {
-      void utils.match.invalidate();
-    },
-  });
+  const refreshMatches = { onSuccess: () => void utils.match.invalidate() };
+  const joinMatch = trpc.match.join.useMutation(refreshMatches);
+  const readyMatch = trpc.match.setReady.useMutation(refreshMatches);
+  const leaveMatch = trpc.match.leave.useMutation(refreshMatches);
 
-  const [showDropdown, setShowDropdown] = useState("");
-
-  if (inMatch) {
+  if (!inMatch) {
     return (
-      <div className="@flex">
-        {/* **** CO Button and Menu **** */}
-        <div>
-          <button
-            className="btnMenu"
-            onClick={() => {
-              setShowDropdown((prev) => (prev == "co" ? "" : "co"));
-            }}
-          >
-            Switch CO
-          </button>
-          {showDropdown == "co" ? (
-            <div className="@overflow-visible @grid @grid-cols-4 @absolute  @z-10  @bg-bg-tertiary @outline-black @outline-2 @gap-2">
-              {coSchema._def.values.map((co) => {
-                return (
-                  <div
-                    onClick={() => {
-                      const selectedCO: COID = { name: co, version: "AW2" };
-                      void switchOptions
-                        .mutateAsync({
-                          selectedCO,
-                          matchId: matchID,
-                          playerId: playerID,
-                        })
-                        .then(() => {
-                          setCurrentPlayerOptions((prevState) => {
-                            return { ...prevState, CO: selectedCO };
-                          });
-                          setShowDropdown("");
-                        });
-                    }}
-                    key={co}
-                    className={`@flex @items-center @p-1 @bg-bg-primary hover:@bg-primary 
-                    @cursor-pointer @duration-300`}
-                  >
-                    <img
-                      src={`/img/CO/pixelated/${co}-small.png`}
-                      className="[image-rendering:pixelated]"
-                      alt=""
-                    />
-                    <p className="@capitalize @text-xs @px-1">{co}</p>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <></>
-          )}
-        </div>
-
-        {/* **** Army Button and Menu **** */}
-        <div>
-          <button
-            className=" btnMenu"
-            onClick={() => {
-              setShowDropdown((prev) => (prev == "army" ? "" : "army"));
-            }}
-          >
-            Switch Army
-          </button>
-          {showDropdown == "army" ? (
-            <div className="@grid @grid-cols-2 @absolute  @z-10  @bg-bg-tertiary @outline-black @outline-2 @gap-2">
-              {armySchema._def.values.map((army) => {
-                return (
-                  <div
-                    onClick={() => {
-                      if (!selectedOptions.selectedArmies.includes(army)) {
-                        void switchOptions
-                          .mutateAsync({
-                            matchId: matchID,
-                            playerId: playerID,
-                            selectedArmy: army,
-                          })
-                          .then(() => {
-                            let prevArmy: Army;
-                            setCurrentPlayerOptions((prevState) => {
-                              prevArmy = prevState.army;
-                              return { ...prevState, army: army };
-                            });
-                            setSelectedOptions((prevState) => {
-                              const selectedArmiesWithoutPrevArmy = prevState.selectedArmies.filter(
-                                (army) => army != prevArmy,
-                              );
-                              return {
-                                ...prevState,
-                                selectedArmies: [...selectedArmiesWithoutPrevArmy, army],
-                              };
-                            });
-                            setShowDropdown("");
-                          });
-                      }
-                    }}
-                    key={army}
-                    className={`@flex @items-center @p-1 @bg-bg-primary 
-                    ${
-                      selectedOptions.selectedArmies.includes(army)
-                        ? "@brightness-50"
-                        : "hover:@bg-primary @cursor-pointer @duration-300"
-                    }`}
-                  >
-                    <img
-                      src={`/img/nations/${army}.gif`}
-                      className="[image-rendering:pixelated]"
-                      alt=""
-                    />
-                    <p className="@capitalize @text-xs @px-1">{army}</p>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <></>
-          )}
-        </div>
-
-        {/* **** Slot Button and Menu **** */}
-        <div>
-          <button
-            className=" btnMenu"
-            onClick={() => {
-              setShowDropdown((prev) => (prev == "slot" ? "" : "slot"));
-            }}
-          >
-            Switch Slot
-          </button>
-          {showDropdown == "slot" ? (
-            <div className="@absolute @z-10 @bg-bg-tertiary @outline-black @outline-2">
-              {[...Array(maxNumberOfPlayers).keys()].map((slot) => {
-                return (
-                  <div
-                    onClick={() => {
-                      if (!selectedOptions.selectedSlots.includes(slot)) {
-                        void switchOptions
-                          .mutateAsync({
-                            matchId: matchID,
-                            playerId: playerID,
-                            selectedSlot: slot,
-                          })
-                          .then(() => {
-                            let prevSlot: number;
-                            setCurrentPlayerOptions((prevState) => {
-                              prevSlot = prevState.slot;
-                              return { ...prevState, slot: slot };
-                            });
-                            setSelectedOptions((prevState) => {
-                              const selectedSlotsWithoutPrevSlot = prevState.selectedSlots.filter(
-                                (slot) => slot != prevSlot,
-                              );
-                              return {
-                                ...prevState,
-                                selectedSlots: [...selectedSlotsWithoutPrevSlot, slot],
-                              };
-                            });
-                            setShowDropdown("");
-                          });
-                      }
-                    }}
-                    key={slot}
-                    className={`@flex @items-center @p-1 @bg-bg-primary
-                      ${
-                        selectedOptions.selectedSlots.includes(slot)
-                          ? "@brightness-50"
-                          : "hover:@bg-primary @cursor-pointer @duration-300"
-                      }
-                    `}
-                  >
-                    <p className="@capitalize @text-xs @px-1">{slot}</p>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <></>
-          )}
-        </div>
-
-        {/* Ready Button */}
-        <div>
-          <button
-            className=" btnMenu"
-            onClick={() => {
-              //TODO: Should ask player confirmation that if readying up AND other player is ready, it will start the match
-              void readyMatch
-                .mutateAsync({
-                  matchId: matchID,
-                  playerId: playerID,
-                  readyState: !readyStatus,
-                })
-                .then(() => {
-                  setCurrentPlayerOptions((prevState) => {
-                    return { ...prevState, ready: !readyStatus };
-                  });
-                });
-            }}
-          >
-            {readyStatus ? "Unready" : "Ready up"}
-          </button>
-        </div>
-
-        {/* Leave Button */}
-        <div>
-          <button
-            className=" btnMenu"
-            onClick={() => {
-              void leaveMatch.mutateAsync({
-                matchId: matchID,
-                playerId: playerID,
-              });
-            }}
-          >
-            Leave
-          </button>
-        </div>
+      <div className="@flex @items-center @gap-2">
+        <button
+          className="btnMenu"
+          disabled={joinMatch.isLoading}
+          onClick={() =>
+            joinMatch.mutate({
+              ...input,
+              playerSlot: null,
+              selectedCO: isStarcraft
+                ? { name: "artanis", version: starcraftRuleset }
+                : { name: "sami", version: "AW2" },
+            })
+          }
+        >
+          Join Game
+        </button>
+        {joinMatch.error && <p role="alert">{joinMatch.error.message}</p>}
       </div>
     );
   }
-  // Not part of the game, can't change CO or Army or Ready
-  else {
-    return (
-      <div className="@flex  ">
-        <div>
-          <button
-            className=" btnMenu"
-            onClick={() => {
-              void joinMatch.mutateAsync({
-                matchId: matchID,
-                playerId: playerID,
-                //TODO: This needs more logic for someone joining outside a 2 player match
-                playerSlot: null,
-                selectedCO: { name: "sami", version: "AW2" },
-              });
-            }}
-          >
-            Join Game
-          </button>
-        </div>
+
+  const commanderChoices: MatchCommander[] = isStarcraft
+    ? commanderIds.map((name) => ({ name, version: starcraftRuleset }))
+    : coSchema.options.map((name) => ({ name, version: "AW2" }));
+  const menuClass = "@absolute @z-10 @grid @gap-1 @rounded @bg-bg-tertiary @p-2";
+  const choiceClass =
+    "@flex @items-center @gap-1 @p-1 @capitalize hover:@bg-primary disabled:@opacity-50";
+  const error = switchOptions.error ?? readyMatch.error ?? leaveMatch.error;
+
+  return (
+    <div className="@flex @flex-wrap @gap-1">
+      <div>
+        <button
+          className="btnMenu"
+          aria-expanded={menu === "commander"}
+          onClick={() => setMenu(menu === "commander" ? undefined : "commander")}
+        >
+          {isStarcraft ? "Switch commander" : "Switch CO"}
+        </button>
+        {menu === "commander" && (
+          <div className={`${menuClass} ${isStarcraft ? "@grid-cols-2" : "@grid-cols-4"}`}>
+            {commanderChoices.map((selectedCO) => (
+              <button
+                className={choiceClass}
+                key={selectedCO.name}
+                onClick={() => switchOptions.mutate({ ...input, selectedCO })}
+              >
+                {selectedCO.version === starcraftRuleset ? (
+                  commanders[selectedCO.name].name
+                ) : (
+                  <>
+                    <img
+                      src={`/img/CO/pixelated/${selectedCO.name}-small.png`}
+                      className="[image-rendering:pixelated]"
+                      alt=""
+                    />
+                    {selectedCO.name}
+                  </>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
-    );
-  }
+
+      <div>
+        <button
+          className="btnMenu"
+          aria-expanded={menu === "color"}
+          onClick={() => setMenu(menu === "color" ? undefined : "color")}
+        >
+          {isStarcraft ? "Switch color" : "Switch Army"}
+        </button>
+        {menu === "color" && (
+          <div className={`${menuClass} @grid-cols-2`}>
+            {armySchema.options.map((selectedArmy) => (
+              <button
+                className={choiceClass}
+                key={selectedArmy}
+                disabled={occupiedColors.includes(selectedArmy)}
+                onClick={() => switchOptions.mutate({ ...input, selectedArmy })}
+              >
+                <img
+                  src={`/img/nations/${selectedArmy}.gif`}
+                  className="[image-rendering:pixelated]"
+                  alt=""
+                />
+                {selectedArmy}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div>
+        <button
+          className="btnMenu"
+          aria-expanded={menu === "slot"}
+          onClick={() => setMenu(menu === "slot" ? undefined : "slot")}
+        >
+          Switch Slot
+        </button>
+        {menu === "slot" && (
+          <div className={menuClass}>
+            {Array.from({ length: maxNumberOfPlayers }, (_, selectedSlot) => (
+              <button
+                className={choiceClass}
+                key={selectedSlot}
+                disabled={occupiedSlots.includes(selectedSlot)}
+                onClick={() => switchOptions.mutate({ ...input, selectedSlot })}
+              >
+                {selectedSlot}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <button
+        className="btnMenu"
+        disabled={readyMatch.isLoading}
+        onClick={() => readyMatch.mutate({ ...input, readyState: !readyStatus })}
+      >
+        {readyStatus ? "Unready" : "Ready up"}
+      </button>
+      <button
+        className="btnMenu"
+        disabled={leaveMatch.isLoading}
+        onClick={() => leaveMatch.mutate(input)}
+      >
+        Leave
+      </button>
+      {error && <p role="alert">{error.message}</p>}
+    </div>
+  );
 }

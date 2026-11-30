@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { unitTypeSchema } from "./unit";
 import { weatherSettingSchema } from "./weather";
-import { gameVersionSchema } from "./game-version";
+import { gameVersionSchema, starcraftRuleset } from "./game-version";
 
 export const matchRulesSchema = z.object({
+  ruleset: z.literal(starcraftRuleset).optional(),
+  startingFunds: z.number().int().nonnegative().safe().optional(),
   unitCapPerPlayer: z.number().int().positive(),
   fogOfWar: z.boolean(),
   /**

@@ -1,6 +1,8 @@
+import { unitIds } from "shared/starcraft/unit-registry";
 import { ZodFirstPartyTypeKind, z } from "zod";
 import {
   getLoadedSchema,
+  unitHealthSchema,
   unitInMapSharedProperties as shared,
   withAmmoUnitStats,
   withCapturePoints,
@@ -113,7 +115,7 @@ const carrierSchema = withTypeSchema("carrier").extend(withAmmoUnitStats).extend
 //PIPE? UNITS:
 const pipeRunnerSchema = withTypeSchema("pipeRunner").extend(withAmmoUnitStats);
 
-export const unitSchema = z.discriminatedUnion("type", [
+export const advanceWarsUnitSchema = z.discriminatedUnion("type", [
   // this can't be easily mapped
   // because it'd be pushing the limits of zod or typescript i think
   infantrySchema.extend(shared),
@@ -135,25 +137,38 @@ export const unitSchema = z.discriminatedUnion("type", [
   pipeRunnerSchema.extend(shared),
 ]);
 
-export type UnitWithVisibleStats = z.infer<typeof unitSchema>;
+const starcraftUnitSchema = z
+  .object({
+    type: z.enum(unitIds),
+    stats: z.object({
+      hp: unitHealthSchema,
+      ammo: z.number().int().nonnegative().optional(),
+      energy: z.number().int().min(0).max(100).optional(),
+    }),
+  })
+  .extend(shared)
+  .extend(withCapturePoints)
+  .extend({ hidden: z.boolean().optional() });
 
+export const unitSchema = z.discriminatedUnion("type", [
+  ...advanceWarsUnitSchema.options,
+  starcraftUnitSchema,
+]);
+
+export type AdvanceWarsUnit = z.infer<typeof advanceWarsUnitSchema>;
+export type AdvanceWarsUnitType = AdvanceWarsUnit["type"];
+export type UnitWithVisibleStats = z.infer<typeof unitSchema>;
 export type UnitType = UnitWithVisibleStats["type"];
 
-/** not nice to read but the only way to get the type strings as values */
-export const unitTypes = unitSchema.options.flatMap((option) => {
+export const advanceWarsUnitTypes = advanceWarsUnitSchema.options.flatMap((option) => {
   const { _def } = option._def.shape().type;
-
-  if (_def.typeName === ZodFirstPartyTypeKind.ZodLiteral) {
-    return _def.value;
-  }
-
-  return _def.values;
+  return _def.typeName === ZodFirstPartyTypeKind.ZodLiteral ? _def.value : _def.values;
 });
+
+const unitTypes = [...advanceWarsUnitTypes, ...unitIds];
 
 export const unitTypeSchema = z.enum(unitTypes as [UnitType, ...UnitType[]]);
 
-type UnitWithHiddenStats = Omit<UnitWithVisibleStats, "stats"> & {
-  stats: "hidden";
-};
+type UnitWithHiddenStats = Omit<UnitWithVisibleStats, "stats"> & { stats: "hidden" };
 
 export type WWUnit = UnitWithHiddenStats | UnitWithVisibleStats;

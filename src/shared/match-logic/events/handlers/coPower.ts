@@ -14,7 +14,7 @@ export const coPowerActionToEvent: MainActionToEvent<COPowerAction> = (match, ac
     throw new DispatchableError(`Can't use ${powerType} with a power already active`);
   }
 
-  const coProperties = getCOProperties(player.data.coId);
+  const coProperties = getCOProperties(player.getAdvanceWarsCommander());
   const power = coProperties.powers[powerType];
 
   if (power === undefined) {
@@ -39,7 +39,7 @@ export const coPowerActionToEvent: MainActionToEvent<COPowerAction> = (match, ac
 
 export const applyCOPowerEvent = (match: MatchWrapper, event: COPowerEvent) => {
   const player = match.getCurrentTurnPlayer();
-  const COProperties = getCOProperties(player.data.coId);
+  const COProperties = getCOProperties(player.getAdvanceWarsCommander());
   const powerType: keyof COProperties["powers"] = event.isSuper ? "superCOPower" : "COPower";
   const power = COProperties.powers[powerType];
 

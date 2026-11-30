@@ -1,11 +1,13 @@
 import type { ArmySpritesheetData } from "frontend/components/match/getSpritesheetData";
+import { getUnitSpriteKey } from "frontend/components/match/unit-sprites";
 import type { Spritesheet } from "pixi.js";
 import { AnimatedSprite, BitmapText, Container, Sprite, Texture } from "pixi.js";
 import { unitPropertiesMap } from "shared/match-logic/game-constants/unit-properties";
+import { getBuildOptions } from "shared/match-logic/production";
 import type { MainAction } from "shared/schemas/action";
 import type { Position } from "shared/schemas/position";
 import type { UnitType } from "shared/schemas/unit";
-import { unitTypes } from "shared/schemas/unit";
+import { isStarcraftUnitId } from "shared/starcraft/unit-registry";
 import { baseTileSize } from "../../components/client-only/MatchRenderer";
 import type { MatchWrapper } from "../../shared/wrappers/match";
 import type { PlayerInMatchWrapper } from "../../shared/wrappers/player-in-match";
@@ -18,6 +20,7 @@ export const createMenuElementsForUnits = (
   spriteSheet: Spritesheet<ArmySpritesheetData>,
   //num property can be any number. For example, cost for building, and hp for unloading
   unitsInMenu: { unitType: UnitType; selectable: boolean; num: number }[],
+  widthInTiles = 6,
 ): { menuElements: Container[]; yValue: number } => {
   //this is the value we have applied to units (half a tile)
   const unitSize = baseTileSize / 2;
@@ -39,7 +42,7 @@ export const createMenuElementsForUnits = (
     unitBG.x = 0;
     unitBG.y = yValue;
     //TODO: Standardize these sizes
-    unitBG.width = baseTileSize * 5.7;
+    unitBG.width = baseTileSize * (widthInTiles - 0.3);
     unitBG.height = unitSize * 1.35;
     unitBG.eventMode = "static";
     unitBG.tint = "#ffffff";
@@ -47,7 +50,7 @@ export const createMenuElementsForUnits = (
     menuElement.addChild(unitBG);
 
     //the unit sprite we see on the menu
-    const unitSprite = new AnimatedSprite(spriteSheet.animations[unitType]);
+    const unitSprite = new AnimatedSprite(spriteSheet.animations[getUnitSpriteKey(unitType)]);
     unitSprite.y = yValue;
     unitSprite.width = unitSize;
     unitSprite.height = unitSize;
@@ -59,7 +62,8 @@ export const createMenuElementsForUnits = (
 
     //name of the unit
     //TODO display hp in unit sprite
-    const unitNameText = new BitmapText(`${unitType.toUpperCase()}`, {
+    const name = isStarcraftUnitId(unitType) ? unitPropertiesMap[unitType].displayName : unitType;
+    const unitNameText = new BitmapText(name.toUpperCase(), {
       fontName: "awFont",
       fontSize: 10,
     });
@@ -76,7 +80,7 @@ export const createMenuElementsForUnits = (
     });
     unitCostText.y = yValue;
     //TODO: Standardize this size
-    unitCostText.x = baseTileSize * 4;
+    unitCostText.x = baseTileSize * (widthInTiles - 2);
     unitCostText.anchor.set(0, -0.25);
     menuElement.addChild(unitCostText);
 
@@ -115,46 +119,32 @@ export const buildUnitMenu = (
   [x, y]: Position,
   sendAction: (action: MainAction) => Promise<void>,
 ) => {
-  const allowedUnits = unitTypes.filter((t) => !match.rules.bannedUnitTypes.includes(t));
+  const options = getBuildOptions(player, [x, y]);
 
-  const facility = match.getTile([x, y]).type;
+  if (options.length === 0) {
+    return;
+  }
 
-  // Filter allowed units based on facility type and then sort by cost
-  const buildableUnitTypes = allowedUnits
-    .filter((type) => unitPropertiesMap[type].facility === facility)
-    .sort((a, b) => unitPropertiesMap[a].cost - unitPropertiesMap[b].cost);
-
+  const widthInTiles = match.isStarcraft() ? 8 : 6;
   const { menuElements, yValue } = createMenuElementsForUnits(
     spriteSheet,
-    buildableUnitTypes.map((type) => {
-      const unitCost =
-        player.getHook("buildCost")?.(unitPropertiesMap[type].cost, player.match) ??
-        unitPropertiesMap[type].cost;
-      return {
-        unitType: type,
-        selectable: player.data.funds >= unitCost,
-        num: unitCost,
-      };
-    }),
+    options.map(({ unitType, cost, selectable }) => ({ unitType, selectable, num: cost })),
+    widthInTiles,
   );
 
-  for (let i = 0; i < menuElements.length; i++) {
-    if (!(player.data.funds >= unitPropertiesMap[buildableUnitTypes[i]].cost)) {
-      continue; //if not selectable because no funds, don't implement click behaviour
+  for (const [index, option] of options.entries()) {
+    if (!option.selectable) {
+      continue;
     }
 
-    menuElements[i].on("pointerdown", () => {
-      void sendAction({
-        type: "build",
-        position: [x, y],
-        unitType: buildableUnitTypes[i],
-      });
-      //as soon a selection is done, destroy/erase the menu
-      menuElements[i].parent.destroy();
+    const menuElement = menuElements[index];
+    menuElement.on("pointerdown", () => {
+      void sendAction({ type: "build", position: [x, y], unitType: option.unitType });
+      menuElement.parent.destroy({ children: true });
     });
   }
 
-  const buildMenu = createInGameMenu(match, [x, y], yValue, 6, menuElements);
+  const buildMenu = createInGameMenu(match, [x, y], yValue, widthInTiles, menuElements);
   buildMenu.name = "buildMenu";
   return buildMenu;
 };

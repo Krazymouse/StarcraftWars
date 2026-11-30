@@ -1,10 +1,11 @@
 import type { Player } from "@prisma/client";
 import type { COPowerState } from "shared/match-logic/co";
 import type { Army } from "shared/schemas/army";
-import type { COID } from "shared/schemas/co";
+import type { MatchCommander } from "shared/schemas/co";
 import type { PlayerSlot } from "shared/schemas/player-slot";
 import type { Position } from "shared/schemas/position";
 import type { PropertyTileType, UnusedSiloTileType } from "shared/schemas/tile";
+import type { ResearchId } from "shared/starcraft/research";
 import type { PipeSeamTileType } from "../schemas/variable-tiles";
 
 export type CapturableTile = {
@@ -34,7 +35,8 @@ export type PlayerInMatch = {
   id: Player["id"];
   name: Player["name"];
   ready?: boolean;
-  coId: COID;
+  coId: MatchCommander;
+  research?: ResearchId[];
   status: "alive" | "routed" | "captured";
   funds: number;
   powerMeter: number;

@@ -84,7 +84,7 @@ export class MatchStore {
       },
       include: {
         map: true,
-        Event: true,
+        Event: { orderBy: { index: "asc" } },
       },
     });
 

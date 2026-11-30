@@ -1,5 +1,4 @@
 // StarCraft Wars GDD v5.0: independent unit identities.
-// Foundation only; not yet connected to the WarsWorld runtime.
 export const unitIds = [
   "marine",
   "zealot",
@@ -21,7 +20,12 @@ export const unitIds = [
   "tempest",
 ] as const;
 export type StarcraftUnitId = (typeof unitIds)[number];
-export type CommanderId = "raynor" | "artanis";
+export const commanderIds = ["raynor", "artanis"] as const;
+export type CommanderId = (typeof commanderIds)[number];
+
+export function isStarcraftUnitId(type: string): type is StarcraftUnitId {
+  return Object.hasOwn(units, type);
+}
 export type Facility = "factory" | "advancedFactory" | "airport";
 export type MovementType = "infantry" | "treads" | "tires" | "air";
 export type Classification = "biological" | "mechanical" | "psionic";

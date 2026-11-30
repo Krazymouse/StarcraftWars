@@ -1,23 +1,10 @@
-import type { MatchStatus } from "@prisma/client";
 import PageTitle from "frontend/components/layout/PageTitle";
-import type { PlayerInMatch } from "shared/types/server-match-state";
+import type { FrontendMatch } from "shared/types/component-data";
 import MatchCard from "./MatchCard";
 
 type Props = {
   jump?: string;
-  matches:
-    | {
-        id: string;
-        map: {
-          id: string;
-          name: string;
-          numberOfPlayers: number;
-        };
-        players: PlayerInMatch[];
-        state: MatchStatus;
-        turn: number;
-      }[]
-    | undefined;
+  matches: FrontendMatch[] | undefined;
   title: string;
   inMatch?: boolean;
   description?: string;

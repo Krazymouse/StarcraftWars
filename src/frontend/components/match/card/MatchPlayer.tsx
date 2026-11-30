@@ -1,9 +1,11 @@
 import type { Army } from "shared/schemas/army";
-import type { COID } from "shared/schemas/co";
+import type { MatchCommander } from "shared/schemas/co";
+import { starcraftRuleset } from "shared/schemas/game-version";
+import { commanders } from "shared/starcraft/commanders";
 
 type matchData = {
   name: string;
-  co: COID;
+  co?: MatchCommander;
   country: Army;
   flipCO?: boolean;
   opponent?: boolean;
@@ -20,6 +22,31 @@ export default function MatchPlayer({
   playerReady,
   slot,
 }: matchData) {
+  if (co === undefined || co.version === starcraftRuleset) {
+    const commander = co === undefined ? undefined : commanders[co.name];
+
+    return (
+      <div className="@grid @gap-2 @bg-bg-tertiary @p-3">
+        <div className="@flex @items-center @justify-center @gap-2">
+          <img
+            src={`/img/nations/${country}.gif`}
+            className="@h-7 [image-rendering:pixelated]"
+            alt={commander === undefined ? "" : country}
+          />
+          <p>{name}</p>
+        </div>
+        {commander !== undefined && (
+          <>
+            <p>
+              {commander.name} <span className="@capitalize">({commander.race})</span>
+            </p>
+            <p className="@text-sm">{playerReady === true ? "Ready" : "Waiting"}</p>
+          </>
+        )}
+      </div>
+    );
+  }
+
   //TODO: allow for changes in co versions (right now they are all AWDS verions
   //opponent (non-current user) OR an unpicked spot (a greyed out upcoming "opponent")
   if (flipCO !== undefined) {

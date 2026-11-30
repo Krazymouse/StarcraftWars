@@ -6,6 +6,7 @@ import { usePlayers } from "frontend/context/players";
 import { trpc } from "frontend/utils/trpc-client";
 import Head from "next/head";
 import { useRouter } from "next/router";
+import { starcraftRuleset } from "shared/schemas/game-version";
 
 export default function YourMatches() {
   const route = useRouter();
@@ -23,14 +24,16 @@ export default function YourMatches() {
 
   const joinableMatchesQuery = allMatchesQuery?.filter(
     (match) =>
-      match.players.filter((player) => player.id == currentPlayer?.id || match.players.length == 2)
-        .length == 0,
+      match.state === "setup" &&
+      match.players.length < match.map.numberOfPlayers &&
+      match.players.every((player) => player.id !== currentPlayer?.id),
   );
 
   const spectatorMatches = allMatchesQuery?.filter(
     (match) =>
-      match.players.filter((player) => player.id == currentPlayer?.id || match.players.length != 2)
-        .length == 0,
+      match.ruleset !== starcraftRuleset &&
+      match.players.length === match.map.numberOfPlayers &&
+      match.players.every((player) => player.id !== currentPlayer?.id),
   );
 
   return (

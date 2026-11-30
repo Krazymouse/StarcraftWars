@@ -1,7 +1,12 @@
 import { DispatchableError } from "shared/DispatchedError";
 import { unitPropertiesMap } from "shared/match-logic/game-constants/unit-properties";
 import type { MoveAction } from "shared/schemas/action";
-import { getFinalPositionSafe, isSamePosition } from "shared/schemas/position";
+import {
+  getDistance,
+  getFinalPositionSafe,
+  isSamePosition,
+  type Path,
+} from "shared/schemas/position";
 import type { UnitWithVisibleStats } from "shared/schemas/unit";
 import type { MoveEventWithoutSubEvent, MoveEventWithSubEvent } from "shared/types/events";
 import type { MatchWrapper } from "shared/wrappers/match";
@@ -15,6 +20,11 @@ export const moveActionToEvent = (
   action: MoveAction,
 ): MoveEventWithoutSubEvent => {
   const [unitPosition, ...path] = action.path;
+
+  if (unitPosition === undefined) {
+    throw new DispatchableError("A move needs a starting position");
+  }
+
   const player = match.getCurrentTurnPlayer();
   const unit = match.getUnitOrThrow(unitPosition);
 
@@ -22,10 +32,12 @@ export const moveActionToEvent = (
     throw new DispatchableError("You don't own this unit");
   }
 
-  console.log("Unit trying to move:", unit.data);
-
   if (!unit.data.isReady) {
     throw new DispatchableError("Trying to move a waited unit");
+  }
+
+  if (match.isStarcraft()) {
+    return validateStarcraftMove(unit, action.path);
   }
 
   const result: MoveEventWithoutSubEvent = {
@@ -43,7 +55,7 @@ export const moveActionToEvent = (
 
   let remainingMovePoints = unit.getMovementPoints();
 
-  if (unit.getFuel() < path.length) {
+  if ((unit.getFuel() ?? 0) < path.length) {
     // TODO isn't there AWDS weather or something that makes units burn >1 fuel per tile?
     throw new DispatchableError("Not enough fuel for this move");
   }
@@ -104,7 +116,59 @@ export const moveActionToEvent = (
   return result;
 };
 
+function validateStarcraftMove(unit: UnitWrapper, path: Path): MoveEventWithoutSubEvent {
+  const { match } = unit;
+  const visited = new Set<string>([path[0].join(",")]);
+  let remainingMovePoints = unit.getMovementPoints();
+
+  for (let index = 1; index < path.length; index++) {
+    const position = path[index];
+    const key = position.join(",");
+
+    if (
+      match.map.isOutOfBounds(position) ||
+      getDistance(path[index - 1], position) !== 1 ||
+      visited.has(key)
+    ) {
+      throw new DispatchableError("Invalid movement path");
+    }
+
+    const cost = unit.getMovementCost(position);
+
+    if (cost === null || cost > remainingMovePoints) {
+      throw new DispatchableError(
+        "This path exceeds the unit's movement or crosses blocked terrain",
+      );
+    }
+
+    remainingMovePoints -= cost;
+    visited.add(key);
+  }
+
+  let lastOpenStep = 0;
+
+  for (let index = 1; index < path.length; index++) {
+    const occupant = match.getUnit(path[index]);
+
+    if (occupant === undefined) {
+      lastOpenStep = index;
+    } else if (occupant.player.team !== unit.player.team) {
+      return { type: "move", path: path.slice(0, lastOpenStep + 1), trap: true };
+    }
+  }
+
+  if (lastOpenStep !== path.length - 1) {
+    throw new DispatchableError("Movement must end on an empty tile");
+  }
+
+  return { type: "move", path, trap: false };
+}
+
 export const throwIfCantMoveIntoUnit = (unit: UnitWrapper, unitInPosition: UnitWrapper) => {
+  if (unit.match.isStarcraft()) {
+    throw new DispatchableError("Movement must end on an empty tile");
+  }
+
   if (unitInPosition.data.type === unit.data.type) {
     // trying to join (same unit type)
     // join logic: if neither unit has loaded units, and the unit at join destination is not 10 hp
@@ -244,7 +308,7 @@ const loadUnitInto = (unitToLoad: UnitWithVisibleStats, transportUnit: UnitWithV
 };
 
 const getOneTileFuelCost = (match: MatchWrapper, unit: UnitWrapper): number => {
-  const gameVersion = match.rules.gameVersion ?? unit.player.data.coId.version;
+  const gameVersion = unit.player.getAdvanceWarsVersion();
 
   if (
     gameVersion === "AWDS" &&
@@ -258,6 +322,20 @@ const getOneTileFuelCost = (match: MatchWrapper, unit: UnitWrapper): number => {
 };
 
 export const applyMoveEvent = (match: MatchWrapper, event: MoveEventWithoutSubEvent) => {
+  if (match.isStarcraft()) {
+    const unit = match.getUnitOrThrow(event.path[0]);
+    unit.data.isReady = false;
+
+    if (event.path.length > 1) {
+      const vision = unit.player.team.vision;
+      vision?.removeUnitVision(unit);
+      unit.data.position = getFinalPositionSafe(event.path);
+      vision?.addUnitVision(unit);
+    }
+
+    return;
+  }
+
   //check if unit is moving or just standing still
   if (event.path.length <= 1) {
     return;
@@ -280,7 +358,7 @@ export const applyMoveEvent = (match: MatchWrapper, event: MoveEventWithoutSubEv
   } else {
     if (unit.data.type === unitAtDestination.data.type) {
       //join (hp, fuel, ammo, (keep capture points))
-      unitAtDestination.setFuel(unit.getFuel() + unitAtDestination.getFuel());
+      unitAtDestination.setFuel((unit.getFuel() ?? 0) + (unitAtDestination.getFuel() ?? 0));
 
       // yes, this "generates" hp, but it's how it works in game
       const newVisualHP = unit.getVisualHP() + unitAtDestination.getVisualHP();

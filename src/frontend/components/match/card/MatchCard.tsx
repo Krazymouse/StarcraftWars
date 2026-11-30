@@ -1,71 +1,23 @@
 import { usePlayers } from "frontend/context/players";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { armySchema } from "shared/schemas/army";
-import { coSchema } from "shared/schemas/co";
+import { starcraftRuleset } from "shared/schemas/game-version";
 import type { FrontendMatch } from "shared/types/component-data";
-import type { PlayerInMatch } from "shared/types/server-match-state";
 import MatchCardSetup from "./MatchCardSetup";
 import MatchCardTop from "./MatchCardTop";
 import MatchPlayer from "./MatchPlayer";
 
-type matchData = {
+type Props = {
   match: FrontendMatch;
   inMatch: boolean;
 };
 
-export default function MatchCard({ match, inMatch }: matchData) {
+export default function MatchCard({ match, inMatch }: Props) {
   const { currentPlayer } = usePlayers();
-
-  let firstPlayer: PlayerInMatch | undefined;
-  let playerIndex;
-  let secondPlayer: PlayerInMatch | undefined;
-
-  if (currentPlayer != undefined) {
-    match.players.forEach((player, index) => {
-      if (player.id == currentPlayer.id) {
-        firstPlayer = player;
-        playerIndex = index;
-      }
-    });
-  }
-
-  if (firstPlayer === undefined) {
-    firstPlayer = match.players[0];
-    secondPlayer = match.players[1];
-  } else {
-    playerIndex === 0 ? (secondPlayer = match.players[1]) : (secondPlayer = match.players[0]);
-  }
-
-  //this function can change co, army or status (ready/not ready)
-  // it is purely visual
-  const [currentPlayerOptions, setCurrentPlayerOptions] = useState({
-    CO: firstPlayer.coId,
-    army: firstPlayer.army,
-    ready: firstPlayer.ready,
-    slot: firstPlayer.slot,
-  });
-  const [selectedOptions, setSelectedOptions] = useState({
-    selectedArmies: match.players.map((player) => player.army),
-    selectedSlots: match.players.map((player) => player.slot),
-  });
-
-  let twoPlayerCheck = false;
-
-  if (secondPlayer !== undefined) {
-    twoPlayerCheck = true;
-  }
-
-  useEffect(() => {
-    if (firstPlayer) {
-      setCurrentPlayerOptions({
-        CO: firstPlayer.coId,
-        army: firstPlayer.army,
-        ready: firstPlayer.ready,
-        slot: firstPlayer.slot,
-      });
-    }
-  }, [firstPlayer]);
+  const localPlayer = match.players.find((player) => player.id === currentPlayer?.id);
+  const firstPlayer = localPlayer ?? match.players[0];
+  const otherPlayers = match.players.filter((player) => player !== firstPlayer);
+  const isStarcraft = match.ruleset === starcraftRuleset;
+  const isFull = match.players.length === match.map.numberOfPlayers;
 
   return (
     <div className="@grid @bg-bg-primary @relative">
@@ -77,68 +29,48 @@ export default function MatchCard({ match, inMatch }: matchData) {
         spectators={0}
         time={0.15}
       />
+      {isStarcraft && <p className="@text-sm">StarCraft Wars</p>}
       <div className="@grid @grid-cols-2 @gap-3">
-        <MatchPlayer
-          name={firstPlayer.name}
-          co={currentPlayerOptions.CO}
-          country={currentPlayerOptions.army}
-          playerReady={currentPlayerOptions.ready}
-          slot={currentPlayerOptions.slot}
-        />
-        {twoPlayerCheck ? (
+        {[firstPlayer, ...otherPlayers].map((player, index) => (
           <MatchPlayer
-            name={secondPlayer.name}
-            co={{ name: secondPlayer.coId.name, version: "AW2" }}
-            country={secondPlayer.army}
-            flipCO={true}
-            playerReady={secondPlayer.ready}
-            slot={secondPlayer.slot}
+            key={player.id}
+            name={player.name}
+            co={player.coId}
+            country={player.army}
+            flipCO={index === 0 ? undefined : true}
+            playerReady={player.ready}
+            slot={player.slot}
           />
-        ) : (
+        ))}
+        {otherPlayers.length === 0 && (
           <MatchPlayer
-            name={"Opponent"}
-            co={{
-              name: coSchema._def.values[Math.floor(Math.random() * coSchema._def.values.length)],
-              version: "AW2",
-            }}
-            country={
-              armySchema._def.values[Math.floor(Math.random() * armySchema._def.values.length)]
-            }
-            flipCO={true}
-            opponent={true}
-            playerReady={true}
+            name="Opponent"
+            co={isStarcraft ? undefined : { name: "andy", version: "AW2" }}
+            country="black-hole"
+            flipCO
+            opponent
+            playerReady
           />
         )}
       </div>
-      {
-        // if we are not in the match AND the match is full, we can't alter setup in anyway or form
-        (!inMatch && match.players.length == 2) || match.state != "setup" ? (
-          ""
-        ) : (
-          <MatchCardSetup
-            setCurrentPlayerOptions={setCurrentPlayerOptions}
-            matchID={match.id}
-            // TODO: how can we handle if a player is undefined? for now I put an empty string
-            playerID={currentPlayer ? currentPlayer.id : ""}
-            inMatch={inMatch}
-            readyStatus={currentPlayerOptions.ready ?? false}
-            selectedOptions={selectedOptions}
-            setSelectedOptions={setSelectedOptions}
-            maxNumberOfPlayers={match.map.numberOfPlayers}
-          />
-        )
-      }
-
-      {match.state != "setup" && match.players.length == 2 ? (
+      {currentPlayer !== undefined && match.state === "setup" && (inMatch || !isFull) && (
+        <MatchCardSetup
+          matchID={match.id}
+          playerID={currentPlayer.id}
+          inMatch={inMatch}
+          isStarcraft={isStarcraft}
+          readyStatus={localPlayer?.ready ?? false}
+          occupiedColors={match.players.map((player) => player.army)}
+          occupiedSlots={match.players.map((player) => player.slot)}
+          maxNumberOfPlayers={match.map.numberOfPlayers}
+        />
+      )}
+      {match.state !== "setup" && isFull && (inMatch || !isStarcraft) && (
         <Link href={`/match2/${match.id}`} className="btnMenu @inline-block">
-          {" "}
           Enter Match
         </Link>
-      ) : !inMatch && match.players.length == 2 ? (
-        <div>{"Match hasn't started yet."}</div>
-      ) : (
-        <div></div>
       )}
+      {!inMatch && isFull && match.state === "setup" && <div>Match hasn’t started yet.</div>}
     </div>
   );
 }

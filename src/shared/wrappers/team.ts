@@ -62,7 +62,7 @@ export class TeamWrapper {
     }
 
     // sub or stealth ability
-    if ("hidden" in unit.data && unit.data.hidden) {
+    if ("hidden" in unit.data && unit.data.hidden === true) {
       return unit.getNeighbouringUnits().some((unit) => playerSlots.includes(unit.data.playerSlot));
     }
 
@@ -82,7 +82,7 @@ export class TeamWrapper {
         }
 
         // sub or stealth ability
-        if ("hidden" in enemy.data && enemy.data.hidden) {
+        if ("hidden" in enemy.data && enemy.data.hidden === true) {
           return enemy
             .getNeighbouringUnits()
             .some((unit) => playerSlots.includes(unit.data.playerSlot));

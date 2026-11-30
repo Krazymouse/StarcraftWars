@@ -19,6 +19,15 @@ export const validateMainActionAndToEvent = (
   match: MatchWrapper,
   action: MainAction,
 ): MainEventsWithoutSubEvents => {
+  if (
+    match.isStarcraft() &&
+    action.type !== "build" &&
+    action.type !== "passTurn" &&
+    !(action.type === "move" && action.subAction.type === "wait")
+  ) {
+    throw new DispatchableError("This action is unavailable in the StarCraft production slice");
+  }
+
   switch (action.type) {
     case "build":
       return buildActionToEvent(match, action);

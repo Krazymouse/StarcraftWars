@@ -9,7 +9,7 @@ export const createPipeSeamUnitEquivalent = (
   pipeSeamPosition?: Position,
   pipeSeamHp?: number,
 ) => {
-  const usedVersion = match.rules.gameVersion ?? attacker.player.data.coId.version;
+  const usedVersion = attacker.player.getAdvanceWarsVersion();
   const unitEquivalent: WWUnit = {
     type: usedVersion === "AW1" ? "mediumTank" : "neoTank",
     playerSlot: -1,

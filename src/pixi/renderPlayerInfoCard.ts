@@ -6,11 +6,11 @@ import type { MatchWrapper } from "shared/wrappers/match";
 export const renderPlayerInfoCard = (match: MatchWrapper, playerSlot: number) => {
   const player = match.getPlayerBySlot(playerSlot);
 
-  if (player === undefined) {
+  if (player === undefined || match.isStarcraft()) {
     return;
   }
 
-  const coId = player.data.coId;
+  const coId = player.getAdvanceWarsCommander();
 
   const currentPower = player.data.powerMeter;
   const startCost = player.getPowerStarCost();
