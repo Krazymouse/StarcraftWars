@@ -92,6 +92,8 @@ async function persistStarcraftAction(match: MatchWrapper, event: MainEventWithS
   match.teams.forEach((team, index) => {
     if (
       event.type === "passTurn" ||
+      (event.type === "research" &&
+        team.players.some((player) => player.data.slot === event.playerSlot)) ||
       eliminatedSlot !== undefined ||
       visibleBefore[index] !== JSON.stringify(starcraftBoardForTeam(match, team))
     ) {

@@ -21,6 +21,7 @@ export const usePixi = (
   spriteSheets: LoadedSpriteSheet,
   player: PlayerInMatchWrapper,
   eventTrigger: number,
+  openResearchLab: (position: Position) => void,
 ) => {
   //containers holding pixi elements
   const pixiHostRef = useRef<HTMLDivElement | null>(null);
@@ -91,6 +92,7 @@ export const usePixi = (
           pathRef,
           spriteSheets,
           sendAction,
+          openResearchLab,
         );
       }
     };
@@ -137,7 +139,7 @@ export const usePixi = (
       pathRef.current = null;
       app.destroy(true, { children: true });
     };
-  }, [eventTrigger, match, mutateAsync, player, spriteSheets]);
+  }, [eventTrigger, match, mutateAsync, openResearchLab, player, spriteSheets]);
 
   return { pixiHostRef, actionError: actionMutation.error?.message };
 };

@@ -3,6 +3,7 @@ import type { Container } from "pixi.js";
 import { Assets } from "pixi.js";
 import type { MutableRefObject } from "react";
 import { throwIfCantMoveIntoUnit } from "shared/match-logic/events/handlers/move";
+import { ownsResearchLab } from "shared/starcraft/research-purchase";
 import type { MainAction } from "shared/schemas/action";
 import type { Position } from "shared/schemas/position";
 import { isSamePosition } from "shared/schemas/position";
@@ -34,6 +35,7 @@ export const handleClick = async (
   pathRef: MutableRefObject<Position[] | null>,
   spriteSheets: LoadedSpriteSheet,
   sendAction: (action: MainAction) => Promise<void>,
+  openResearchLab: (position: Position) => void,
 ) => {
   if (match.isStarcraft() && match.status !== "playing") {
     return;
@@ -52,6 +54,16 @@ export const handleClick = async (
     player.data.COPowerState === "super-co-power" && player.data.coId.name === "hachi";
   const canTileBuildUnits =
     (tileClicked.type === "city" && isHachiSuperActive) || isUnitProducingProperty(tileClicked);
+
+  if (
+    !unitClicked &&
+    currentUnitClickedRef.current === null &&
+    ownsResearchLab(player, clickPosition)
+  ) {
+    resetScreen();
+    openResearchLab(clickPosition);
+    return;
+  }
 
   //CHECK TO SEE IF WE CLICKED FACILITY
   if (

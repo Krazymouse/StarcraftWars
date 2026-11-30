@@ -39,6 +39,7 @@ void test(
     tiles[0][0] = { type: "base", playerSlot: 0 };
     tiles[0][1] = { type: "port", playerSlot: 0 };
     tiles[0][2] = { type: "airport", playerSlot: 0 };
+    tiles[0][3] = { type: "lab", playerSlot: 0 };
     tiles[2][5] = { type: "base", playerSlot: 1 };
     tiles[2][6] = { type: "port", playerSlot: 1 };
     tiles[2][7] = { type: "airport", playerSlot: 1 };
@@ -128,7 +129,7 @@ void test(
           auth.match.setReady({ ...artanisInput, readyState: true }),
         ]);
         const start = await auth.match.full(raynorInput);
-        assert.equal(start.players[0].funds, 650);
+        assert.equal(start.players[0].funds, 700);
         assert.equal(start.players[1].funds, 0);
         assert.equal(start.players[1].army, artanisColor);
         assert.deepEqual(start.players[0].research, []);
@@ -156,7 +157,7 @@ void test(
         ]);
 
         const raynorState = await auth.match.full(raynorInput);
-        assert.equal(raynorState.players[0].funds, 600);
+        assert.equal(raynorState.players[0].funds, 650);
         assert.equal(raynorState.units[0].type, "marine");
         assert.equal(raynorState.units[0].isReady, false);
         assert.equal((await auth.match.full(artanisInput)).units.length, 0);
@@ -191,7 +192,7 @@ void test(
         await auth.action.send({ ...artanisInput, type: "passTurn" });
         const raynorNextTurn = await auth.match.full(raynorInput);
         assert.equal(raynorNextTurn.units[0].isReady, true);
-        assert.equal(raynorNextTurn.players[0].funds, 750);
+        assert.equal(raynorNextTurn.players[0].funds, 850);
 
         const stored = await prisma.match.findUniqueOrThrow({
           where: { id: matchId },
@@ -224,13 +225,49 @@ void test(
         const liveReplay = reloaded.get(matchId)!;
         assert.deepEqual(
           liveReplay.getAllPlayers().map((player) => player.data.funds),
-          [750, 500],
+          [850, 500],
         );
         assert.deepEqual(
           liveReplay.units.map((unit) => [unit.data.type, unit.data.isReady]),
           [
             ["marine", true],
             ["observer", false],
+          ],
+        );
+
+        const researchAction = {
+          ...raynorInput,
+          type: "research" as const,
+          researchId: "R008" as const,
+          position: [3, 0] satisfies Position,
+        };
+        await assert.rejects(
+          auth.action.send({ ...researchAction, playerId: artanis.id }),
+          /not your turn/,
+        );
+        const purchases = await Promise.allSettled([
+          auth.action.send(researchAction),
+          auth.action.send(researchAction),
+        ]);
+        assert.deepEqual(purchases.map(({ status }) => status).sort(), ["fulfilled", "rejected"]);
+        const bought = await auth.match.full(raynorInput);
+        assert.deepEqual(bought.players[0].research, ["R008"]);
+        assert.equal(bought.players[0].funds, 600);
+        const opponentView = await auth.match.full(artanisInput);
+        assert.deepEqual(opponentView.players[0].research, []);
+        const purchaseEvents = await prisma.event.findMany({
+          where: { matchId, content: { path: ["type"], equals: "research" } },
+        });
+        assert.deepEqual(
+          purchaseEvents.map(({ content }) => content),
+          [
+            {
+              type: "research",
+              researchId: "R008",
+              position: [3, 0],
+              playerSlot: 0,
+              cost: 250,
+            },
           ],
         );
 
@@ -300,6 +337,7 @@ void test(
         const finishedReplay = new MatchStore();
         await finishedReplay.rebuild();
         assert.equal(finishedReplay.get(matchId)?.status, "finished");
+        assert.deepEqual(finishedReplay.get(matchId)?.getPlayerBySlot(0)?.data.research, ["R008"]);
         assert.equal(finishedReplay.get(matchId)?.getPlayerBySlot(1)?.data.status, "routed");
       } finally {
         raynorEvents.unsubscribe();

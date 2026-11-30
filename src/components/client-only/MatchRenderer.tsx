@@ -1,7 +1,7 @@
 "use client";
 import { trpc } from "frontend/utils/trpc-client";
 import type { LoadedSpriteSheet } from "pixi/load-spritesheet";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { applyAbilityEvent } from "shared/match-logic/events/handlers/ability";
 import { applyEmittableAttackEvent } from "shared/match-logic/events/handlers/attack/applyAttackEvent";
 import { applyBuildEvent } from "shared/match-logic/events/handlers/build";
@@ -12,6 +12,7 @@ import type { MatchWrapper } from "shared/wrappers/match";
 import type { PlayerInMatchWrapper } from "shared/wrappers/player-in-match";
 import type { FrontendUnit } from "../../frontend/components/match/FrontendUnit";
 import type { ChangeableTileWithSprite } from "../../frontend/components/match/types";
+import { ResearchPanel } from "./ResearchPanel";
 import { usePixi } from "./use-pixi";
 
 type Props = {
@@ -28,6 +29,12 @@ export const mapBorder = baseTileSize / 2;
 
 export function MatchRenderer({ match, player, spriteSheets, refreshMatch }: Props) {
   const [eventTrigger, setEventTrigger] = useState(0);
+  const [researchOpen, setResearchOpen] = useState(false);
+  const [selectedLab, setSelectedLab] = useState<Position | null>(null);
+  const openResearchLab = useCallback((position: Position) => {
+    setSelectedLab(position);
+    setResearchOpen(true);
+  }, []);
   const isPlayerTurn =
     match.status === "playing" && match.getCurrentTurnPlayer().data.id === player.data.id;
 
@@ -39,7 +46,13 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch }: Pro
       : isPlayerTurn
         ? "Pass Turn"
         : "Not your turn";
-  const { pixiHostRef, actionError } = usePixi(match, spriteSheets, player, eventTrigger);
+  const { pixiHostRef, actionError } = usePixi(
+    match,
+    spriteSheets,
+    player,
+    eventTrigger,
+    openResearchLab,
+  );
 
   const passTurnMutation = trpc.action.send.useMutation();
   const errorMessage = actionError ?? passTurnMutation.error?.message;
@@ -119,6 +132,18 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch }: Pro
       >
         {turnLabel}
       </button>
+      {match.isStarcraft() && (
+        <button
+          className="btn"
+          aria-expanded={researchOpen}
+          onClick={() => setResearchOpen(!researchOpen)}
+        >
+          Research Lab
+        </button>
+      )}
+      {match.isStarcraft() && researchOpen && (
+        <ResearchPanel player={player} selectedLab={selectedLab} />
+      )}
       {errorMessage !== undefined && <p role="alert">{errorMessage}</p>}
       <div ref={pixiHostRef} />
     </>

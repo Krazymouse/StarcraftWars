@@ -148,7 +148,17 @@ const starcraftUnitSchema = z
   })
   .extend(shared)
   .extend(withCapturePoints)
-  .extend({ hidden: z.boolean().optional() });
+  .extend({
+    hidden: z.boolean().optional(),
+    concussed: z.literal(true).optional(),
+    observedStats: z
+      .object({
+        movement: z.number().int().nonnegative(),
+        range: z.tuple([z.number().int(), z.number().int()]).nullable(),
+        ammo: z.number().int().nonnegative().nullable(),
+      })
+      .optional(),
+  });
 
 export const unitSchema = z.discriminatedUnion("type", [
   ...advanceWarsUnitSchema.options,

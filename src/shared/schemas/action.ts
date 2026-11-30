@@ -1,3 +1,4 @@
+import { researchIds } from "shared/starcraft/research";
 import { z } from "zod";
 import { directionSchema } from "./position";
 import { pathSchema, positionSchema } from "./position";
@@ -6,6 +7,12 @@ import { unitTypeSchema } from "./unit";
 const buildActionSchema = z.object({
   type: z.literal("build"),
   unitType: unitTypeSchema,
+  position: positionSchema,
+});
+
+const researchActionSchema = z.object({
+  type: z.literal("research"),
+  researchId: z.enum(researchIds),
   position: positionSchema,
 });
 
@@ -94,6 +101,7 @@ const moveActionSchema = z.object({
 export const mainActionSchema = z.discriminatedUnion("type", [
   moveActionSchema,
   buildActionSchema,
+  researchActionSchema,
   deleteActionSchema,
   // for DoR unload, unloading wouldn't be plainly (i.e. partially) allowed,
   // only as a subaction of move - Function
@@ -119,3 +127,5 @@ export type AttackAction = z.infer<typeof attackActionSchema>;
 export type RepairAction = z.infer<typeof repairActionSchema>;
 export type COPowerAction = z.infer<typeof coPowerActionSchema>;
 export type PassTurnAction = z.infer<typeof passTurnActionSchema>;
+
+export type ResearchAction = z.infer<typeof researchActionSchema>;

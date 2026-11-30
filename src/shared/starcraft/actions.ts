@@ -10,6 +10,7 @@ import type {
 } from "shared/types/events";
 import type { MatchWrapper } from "shared/wrappers/match";
 import { getStarcraftCombatOutcome } from "./combat";
+import { research } from "./research";
 import { canStarcraftCapture, getStarcraftCaptureRemaining } from "./logistics";
 
 export function prepareStarcraftSubEvent(
@@ -69,6 +70,12 @@ export function prepareStarcraftSubEvent(
           attackLuck,
           ...(attackerHP === undefined ? {} : { counterLuck }),
           ...(eliminatedSlot === undefined ? {} : { eliminatedSlot }),
+          ...(defenderHP > 0 &&
+          attacker.data.type === research.R007.effect.unit &&
+          attacker.player.data.research?.includes("R007") === true
+            ? { concuss: true }
+            : {}),
+          ...(eliminatedSlot === attacker.data.playerSlot ? { energyRecoveryOnHandoff: true } : {}),
         },
       };
     }
@@ -90,13 +97,22 @@ export function applyStarcraftAttack(
   attacker.useOneAmmo();
   defender.setHp(event.defenderHP);
 
+  if (event.starcraft?.concuss === true) {
+    Object.assign(defender.data, { concussed: true });
+  }
+
   if (event.attackerHP !== undefined) {
     defender.useOneAmmo();
     attacker.setHp(event.attackerHP);
   }
 
   if (event.starcraft?.eliminatedSlot !== undefined) {
-    eliminateStarcraftPlayer(match, event.starcraft.eliminatedSlot, "routed");
+    eliminateStarcraftPlayer(
+      match,
+      event.starcraft.eliminatedSlot,
+      "routed",
+      event.starcraft.energyRecoveryOnHandoff,
+    );
   }
 }
 
@@ -149,6 +165,7 @@ function eliminateStarcraftPlayer(
   match: MatchWrapper,
   slot: number,
   reason: "routed" | "captured",
+  energyRecoveryOnHandoff?: true,
 ) {
   const player = match.getPlayerBySlot(slot);
 
@@ -175,6 +192,9 @@ function eliminateStarcraftPlayer(
   if (isStarcraftFinalElimination(match, slot)) {
     match.status = "finished";
   } else if (player.data.hasCurrentTurn === true) {
-    applyPassTurnEvent(match, { type: "passTurn", turns: [{ newWeather: null }] });
+    applyPassTurnEvent(match, {
+      type: "passTurn",
+      turns: [{ newWeather: null, starcraftEnergyRecovery: energyRecoveryOnHandoff }],
+    });
   }
 }

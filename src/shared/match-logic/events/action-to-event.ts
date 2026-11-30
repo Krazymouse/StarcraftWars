@@ -1,6 +1,7 @@
 import { DispatchableError } from "shared/DispatchedError";
 import type { MainAction, MoveAction } from "shared/schemas/action";
 import { getFinalPositionSafe } from "shared/schemas/position";
+import { prepareResearchPurchase } from "shared/starcraft/research-purchase";
 import { prepareStarcraftSubEvent } from "shared/starcraft/actions";
 import type {
   MainEventsWithoutSubEvents,
@@ -27,6 +28,7 @@ export const validateMainActionAndToEvent = (
   if (
     match.isStarcraft() &&
     action.type !== "build" &&
+    action.type !== "research" &&
     action.type !== "passTurn" &&
     !(action.type === "move" && ["wait", "attack", "ability"].includes(action.subAction.type))
   ) {
@@ -34,6 +36,8 @@ export const validateMainActionAndToEvent = (
   }
 
   switch (action.type) {
+    case "research":
+      return prepareResearchPurchase(match, action);
     case "build":
       return buildActionToEvent(match, action);
     case "delete":

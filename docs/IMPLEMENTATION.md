@@ -12,7 +12,8 @@ Target branch: vertical-slice. Upstream audited revision: 0c5f481c84adfd0b5ef51a
 - [x] M1 canonical rules data and regression tests.
 - [x] M2 StarCraft match setup, state, and production.
 - [x] M3 conventional combat, logistics, capture, and basic victory.
-- [ ] M4–M7 research, abilities, powers, crystals, and full playtesting.
+- [x] M4 player research and effective unit stats.
+- [ ] M5–M7 active abilities, powers, crystals, and full playtesting.
 
 ## M0 — Establish baseline
 
@@ -52,9 +53,12 @@ Target branch: vertical-slice. Upstream audited revision: 0c5f481c84adfd0b5ef51a
 
 ## M4 — Research and effective stats
 
-Research Lab UI and authoritative purchase event. Ownership, funds, commander, nonrepeatability, immediate application, permanence and player-specific state. Shared effective-stat resolver must be used everywhere (movement, combat, production, ammo, energy, ability menus and previews). No prerequisite for production.
-Implement all nine upgrades as GDD section 7. Concussive Shells: initiated attack only, movement fixed at 1 next turn, one passable tile even if cost exceeds 1. Track expiry and prevent stacking under documented provisional default. Existing energy unchanged for Cellular Reactor; existing ammo unchanged for Scarab Capacity. Khaydarin existing energy unchanged is provisional.
-Acceptance: purchases affect only buyer, apply to existing and future units appropriately, survive lab loss, reject duplicate/unauthorized purchases, and replay deterministically.
+- The Research Lab panel lists the selected commander's upgrades and their costs. Open it from the match controls or an empty Research Lab tile you own. Multiple upgrades can be purchased during the same turn. Occupied Labs remain usable through the match controls.
+- The server checks the active player, exact Lab ownership, commander, funds, and prior purchases. Purchases are recorded with the buyer's slot and charged cost. Upgrades apply immediately to the owner's eligible units and persist after a Lab changes hands. Production requires only the original roster and facilities.
+- A shared resolver applies the approved research effects to movement, range, ammo capacity, ability definitions and energy. Existing ammo and energy remain at their stored values on purchase. New eligible units receive the upgraded starting values. The rules for using active abilities, including Cloak and Strafe, follow in M5.
+- Concussive Shells apply to surviving targets of initiated Marauder attacks. The slow replaces movement bonuses and allows one passable tile regardless of terrain cost. Repeated hits apply a single slow, which clears at the end of the target owner's next turn. Khaydarin Amulet leaves existing energy unchanged. These are the GDD's provisional defaults.
+- Newly recorded turn events enable energy regeneration. Older events replay with their original energy behavior. Research lists are private to the owning team. Clients receive the effective movement, attack range, and ammo capacity of visible opposing units for board previews.
+- Regression tests cover all nine effects, lab loss, hidden research, and replay. The database-backed tests verify active-turn authorization and concurrent duplicate rejection. Chromium verified the two Research Lab entry points, purchases by both players, reload, and an upgraded four-tile Zealot move against the recorded events.
 
 ## M5 — Energy and special abilities
 

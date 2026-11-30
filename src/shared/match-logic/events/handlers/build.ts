@@ -2,9 +2,10 @@ import { DispatchableError } from "shared/DispatchedError";
 import type { BuildAction } from "shared/schemas/action";
 import type { BuildEvent } from "shared/types/events";
 import type { MatchWrapper } from "shared/wrappers/match";
-import type { PlayerSlot } from "../../../schemas/player-slot";
+import type { PlayerInMatchWrapper } from "shared/wrappers/player-in-match";
+import { resolveStarcraftStats } from "shared/starcraft/effective-stats";
 import type { UnitWithVisibleStats } from "../../../schemas/unit";
-import { isStarcraftUnitId, unitMaxHP, units } from "shared/starcraft/unit-registry";
+import { isStarcraftUnitId, unitMaxHP } from "shared/starcraft/unit-registry";
 import { getProductionCost } from "../../production";
 import { unitPropertiesMap } from "../../game-constants/unit-properties";
 import type { MainActionToEvent } from "../handler-types";
@@ -60,13 +61,14 @@ export const buildActionToEvent: MainActionToEvent<BuildAction> = (match, action
 };
 
 const createUnitFromBuildEvent = (
-  playerSlot: PlayerSlot,
+  player: PlayerInMatchWrapper,
   event: BuildEvent,
 ): UnitWithVisibleStats => {
   const { unitType } = event;
+  const { slot: playerSlot } = player.data;
 
   if (isStarcraftUnitId(unitType)) {
-    const { ammo, energy } = units[unitType];
+    const { ammo, energy } = resolveStarcraftStats(unitType, player.data.research ?? []);
     return {
       type: unitType,
       playerSlot,
@@ -173,7 +175,7 @@ export const applyBuildEvent = (match: MatchWrapper, event: BuildEvent) => {
     throw new Error("The build event's unit belongs to a different ruleset");
   }
 
-  const unit = createUnitFromBuildEvent(player.data.slot, event);
+  const unit = createUnitFromBuildEvent(player, event);
   player.addUnwrappedUnit(unit);
   player.data.funds -= event.cost ?? unitPropertiesMap[event.unitType].cost;
 };

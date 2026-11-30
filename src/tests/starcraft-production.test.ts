@@ -275,7 +275,7 @@ void test("first-turn income and readiness can be replayed and built units can c
   assert.equal(match.getUnit([0, 0]), undefined);
   assert.equal(match.getUnit([1, 0]), medic);
   assert.equal(medic.data.isReady, false);
-  assert.equal(medic.getEnergy(), 50);
+  assert.equal(medic.getEnergy(), 60);
   build(match, "marine", [0, 0]);
 });
 

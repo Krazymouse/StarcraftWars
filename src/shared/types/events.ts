@@ -10,6 +10,7 @@ import type {
   MoveAction,
   PassTurnAction,
   RepairAction,
+  ResearchAction,
   UnloadNoWaitAction,
   UnloadWaitAction,
   WaitAction,
@@ -50,7 +51,13 @@ export type AttackEvent = {
    * The new defender HP after the attack.
    */
   defenderHP: number;
-  starcraft?: { attackLuck: number; counterLuck?: number; eliminatedSlot?: PlayerSlot };
+  starcraft?: {
+    attackLuck: number;
+    counterLuck?: number;
+    eliminatedSlot?: PlayerSlot;
+    concuss?: true;
+    energyRecoveryOnHandoff?: true;
+  };
   /**
    * The new attacker HP after the attack.
    * If undefined, that means HP is unchanged
@@ -88,6 +95,7 @@ type WithElimination<Reason extends string> = {
 /** TODO maybe add the turn/day number */
 export type Turn = WithElimination<"all-units-crashed"> & {
   newWeather: Weather | null;
+  starcraftEnergyRecovery?: true;
 };
 
 export type PassTurnEvent = PassTurnAction & { turns: Turn[] };
@@ -102,6 +110,8 @@ export type BuildEvent = BuildAction & {
   /** Older Advance Wars events predate recorded prices and use the base price. */
   cost?: number;
 };
+export type ResearchEvent = ResearchAction & { playerSlot: PlayerSlot; cost: number };
+
 export type LaunchMissileEvent = LaunchMissileAction;
 export type RepairEvent = RepairAction;
 export type WaitEvent = WaitAction;
@@ -115,6 +125,7 @@ type MainEventsWithoutMoveEvent =
   | COPowerEvent
   | PassTurnEvent
   | BuildEvent
+  | ResearchEvent
   | DeleteEvent
   | MatchEndEvent;
 

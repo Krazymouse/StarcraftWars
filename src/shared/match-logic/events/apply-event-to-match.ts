@@ -1,5 +1,6 @@
 import { DispatchableError } from "shared/DispatchedError";
 import { getFinalPositionSafe } from "shared/schemas/position";
+import { applyResearchPurchase } from "shared/starcraft/research-purchase";
 import { applyStarcraftAttack, applyStarcraftCapture } from "shared/starcraft/actions";
 import type { MatchWrapper } from "shared/wrappers/match";
 import type { MainEventsWithoutSubEvents, MoveEventWithSubEvent } from "../../types/events";
@@ -21,6 +22,10 @@ export const applyMainEventToMatch = (
   event: MainEventsWithoutSubEvents,
 ): void => {
   switch (event.type) {
+    case "research": {
+      applyResearchPurchase(match, event);
+      break;
+    }
     case "build": {
       applyBuildEvent(match, event);
       break;

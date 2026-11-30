@@ -238,6 +238,9 @@ export const mainEventToEmittables = (
         }
       });
     }
+    case "research":
+      // StarCraft delivers team-filtered snapshots after purchases.
+      return teamsWithSpectator.map(() => undefined);
     case "build": {
       // NOTE: THIS IS JUST FOR TESTING
       // I suspect that Fog Of War will stop certain players from receiving these events and thus

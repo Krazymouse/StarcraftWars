@@ -2,7 +2,7 @@ import { getDistance, isSamePosition, type Position } from "shared/schemas/posit
 import type { UnitWrapper } from "shared/wrappers/unit";
 import { getBaseDamage } from "./damage-matrix";
 import { getStarcraftDefenseStars } from "./map-tiles";
-import { isStarcraftUnitId, unitBaseAttack, units } from "./unit-registry";
+import { isStarcraftUnitId, unitBaseAttack } from "./unit-registry";
 
 function weaponDamage(
   attacker: UnitWrapper,
@@ -12,23 +12,20 @@ function weaponDamage(
 ): number | null {
   const attackerId = attacker.data.type;
   const defenderId = defender.data.type;
+  const stats = attacker.getStarcraftStats();
 
   if (
     !isStarcraftUnitId(attackerId) ||
     !isStarcraftUnitId(defenderId) ||
-    attacker.getAmmo() === 0
+    stats === undefined ||
+    (stats.ammo !== null && (attacker.getAmmo() ?? 0) <= 0)
   ) {
     return null;
   }
 
-  const range = attacker.getAttackRange();
+  const { range, mobileAttack } = stats;
 
-  if (
-    range === undefined ||
-    distance < range.minRange ||
-    distance > range.maxRange ||
-    (moved && !units[attackerId].mobileAttack)
-  ) {
+  if (range === null || distance < range[0] || distance > range[1] || (moved && !mobileAttack)) {
     return null;
   }
 
@@ -90,13 +87,12 @@ function hit(
   defenderPosition: Position,
   luck: number,
 ) {
-  const id = defender.data.type;
+  const unit = defender.getStarcraftStats();
 
-  if (!isStarcraftUnitId(id)) {
+  if (unit === undefined) {
     throw new Error("StarCraft combat requires a StarCraft defender");
   }
 
-  const unit = units[id];
   const stars =
     unit.movementType === "air"
       ? 0

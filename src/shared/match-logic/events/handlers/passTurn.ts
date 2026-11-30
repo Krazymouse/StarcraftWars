@@ -40,7 +40,7 @@ export const passTurnActionToEvent: MainActionToEvent<PassTurnAction> = (match, 
       throw new DispatchableError("No other player can take a turn");
     }
 
-    return { type: "passTurn", turns: [{ newWeather: null }] };
+    return { type: "passTurn", turns: [{ newWeather: null, starcraftEnergyRecovery: true }] };
   }
 
   const turns: Turn[] = [];
@@ -118,7 +118,13 @@ export const applyPassTurnEvent: ApplyEvent<PassTurnEvent> = (match, event) => {
     // i'm just marking this in case this doesn't work as planned.
     const lastTurnPlayer = match.getCurrentTurnPlayer();
 
-    if (!match.isStarcraft()) {
+    if (match.isStarcraft()) {
+      for (const unit of lastTurnPlayer.getUnits()) {
+        if ("concussed" in unit.data) {
+          delete unit.data.concussed;
+        }
+      }
+    } else {
       unwaitUnits(lastTurnPlayer);
     }
 
@@ -139,6 +145,10 @@ export const applyPassTurnEvent: ApplyEvent<PassTurnEvent> = (match, event) => {
 
       for (const unit of nextTurnPlayer.getUnits()) {
         repairStarcraftUnit(unit);
+
+        if (turn.starcraftEnergyRecovery === true) {
+          unit.regenerateStarcraftEnergy();
+        }
       }
 
       continue;

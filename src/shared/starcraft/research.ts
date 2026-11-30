@@ -1,7 +1,7 @@
 import type { AbilityId } from "./abilities";
 import type { CommanderId, StarcraftUnitId } from "./unit-registry";
 
-type ResearchEffect =
+export type ResearchEffect =
   | {
       type: "slowOnInitiatedAttack";
       unit: StarcraftUnitId;
@@ -87,3 +87,5 @@ export const research = {
 } as const satisfies Record<string, ResearchDefinition>;
 
 export type ResearchId = keyof typeof research;
+
+export const researchIds = Object.keys(research) as [ResearchId, ...ResearchId[]];

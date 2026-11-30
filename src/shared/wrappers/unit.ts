@@ -3,7 +3,10 @@ import { clamp } from "shared/math-utils";
 import type { Position } from "shared/schemas/position";
 import { getNeighbourPositions, isSamePosition } from "shared/schemas/position";
 import type { UnitType, WWUnit } from "shared/schemas/unit";
-import { abilities } from "shared/starcraft/abilities";
+import { abilities, type AbilityId } from "shared/starcraft/abilities";
+import { resolveStarcraftAbility, resolveStarcraftStats } from "shared/starcraft/effective-stats";
+import { research } from "shared/starcraft/research";
+import { isStarcraftUnitId } from "shared/starcraft/unit-registry";
 import { getStarcraftMovementCost } from "shared/starcraft/map-tiles";
 import { getBaseMovementCost } from "../match-logic/movement-cost";
 import { getWeatherSpecialMovement } from "../match-logic/weather";
@@ -39,6 +42,33 @@ export class UnitWrapper<
     this.properties = unitPropertiesMap[data.type];
   }
 
+  getStarcraftStats() {
+    const type = this.data.type;
+
+    if (!isStarcraftUnitId(type)) {
+      return undefined;
+    }
+
+    const stats = resolveStarcraftStats(type, this.player.data.research ?? [], {
+      concussed: this.isConcussed(),
+      cloaked: this.isStarcraftCloaked(),
+    });
+    return "observedStats" in this.data && this.data.observedStats !== undefined
+      ? { ...stats, ...this.data.observedStats }
+      : stats;
+  }
+
+  getStarcraftAbility(id: AbilityId) {
+    const type = this.data.type;
+    return isStarcraftUnitId(type)
+      ? resolveStarcraftAbility(type, id, this.player.data.research ?? [])
+      : undefined;
+  }
+
+  isConcussed() {
+    return "concussed" in this.data && this.data.concussed === true;
+  }
+
   // FUEL AND AMMO *************************************************************
   getFuel(): number | null {
     if (!("initialFuel" in this.properties)) {
@@ -70,12 +100,34 @@ export class UnitWrapper<
     return stats !== "hidden" && "energy" in stats ? (stats.energy ?? null) : null;
   }
 
+  regenerateStarcraftEnergy() {
+    const { stats } = this.data;
+    const energy = this.getStarcraftStats()?.energy;
+
+    if (
+      stats !== "hidden" &&
+      "energy" in stats &&
+      stats.energy !== undefined &&
+      energy !== undefined
+    ) {
+      stats.energy = Math.min(energy.max, stats.energy + energy.regeneration);
+    }
+  }
+
+  getMaxAmmo(): number | null {
+    if ("ruleset" in this.properties) {
+      return this.getStarcraftStats()?.ammo ?? null;
+    }
+
+    return "initialAmmo" in this.properties ? this.properties.initialAmmo : null;
+  }
+
   /**
    * returning `null` means this unit doesn't use ammo
    */
   getAmmo() {
     if (this.data.stats === "hidden") {
-      return "initialAmmo" in this.properties ? (this.properties.initialAmmo ?? null) : null;
+      return this.getMaxAmmo();
     }
 
     if (!("ammo" in this.data.stats)) {
@@ -86,9 +138,9 @@ export class UnitWrapper<
   }
 
   setAmmo(newAmmo: number) {
-    const capacity = "initialAmmo" in this.properties ? this.properties.initialAmmo : undefined;
+    const capacity = this.getMaxAmmo();
 
-    if (this.data.stats === "hidden" || !("ammo" in this.data.stats) || capacity === undefined) {
+    if (this.data.stats === "hidden" || !("ammo" in this.data.stats) || capacity === null) {
       return;
     }
 
@@ -104,8 +156,10 @@ export class UnitWrapper<
       this.setFuel(this.properties.initialFuel);
     }
 
-    if ("initialAmmo" in this.properties && this.properties.initialAmmo !== undefined) {
-      this.setAmmo(this.properties.initialAmmo);
+    const capacity = this.getMaxAmmo();
+
+    if (capacity !== null) {
+      this.setAmmo(capacity);
     }
   }
 
@@ -187,7 +241,7 @@ export class UnitWrapper<
     const { movementPoints } = this.properties;
 
     if ("ruleset" in this.properties) {
-      return movementPoints;
+      return this.getStarcraftStats()?.movement ?? movementPoints;
     }
 
     const movementPointsHook = this.player.getHook("movementPoints");
@@ -206,7 +260,10 @@ export class UnitWrapper<
     const tile = this.match.getTile(position);
 
     if ("ruleset" in this.properties) {
-      return getStarcraftMovementCost(this.properties.movementType, tile.type);
+      const cost = getStarcraftMovementCost(this.properties.movementType, tile.type);
+      return cost !== null && this.isConcussed() && research.R007.effect.ignorePassableTerrainCost
+        ? research.R007.effect.movement
+        : cost;
     }
 
     const baseMovementCost = getBaseMovementCost(
@@ -250,14 +307,15 @@ export class UnitWrapper<
   }
 
   getAttackRange(): { minRange: number; maxRange: number } | undefined {
+    if ("ruleset" in this.properties) {
+      const range = this.getStarcraftStats()?.range;
+      return range == null ? undefined : { minRange: range[0], maxRange: range[1] };
+    }
+
     const range = "attackRange" in this.properties ? this.properties.attackRange : undefined;
 
     if (range === undefined) {
       return undefined;
-    }
-
-    if ("ruleset" in this.properties) {
-      return { minRange: range[0], maxRange: range[1] };
     }
 
     let maximumAttackRange = range[1] - (this.match.getCurrentWeather() === "sandstorm" ? 1 : 0);
