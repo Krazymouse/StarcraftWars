@@ -19,7 +19,7 @@ type Props = {
 type MatchSnapshot = inferRouterOutputs<AppRouter>["match"]["full"];
 
 function wrapMatch(match: MatchSnapshot) {
-  return new MatchWrapper(
+  const wrapped = new MatchWrapper(
     match.id,
     match.leagueType,
     structuredClone(match.changeableTiles),
@@ -32,6 +32,8 @@ function wrapMatch(match: MatchSnapshot) {
     match.turn,
     "visibleTiles" in match ? match.visibleTiles : undefined,
   );
+  wrapped.result = match.result;
+  return wrapped;
 }
 
 export function MatchLoader({ matchId, playerId, spritesheetDataByArmy }: Props) {

@@ -18,6 +18,7 @@ import { applyLaunchMissileEvent } from "./handlers/launchMissile";
 import { applyMatchStartEvent } from "./handlers/match-start";
 import { applyMoveEvent } from "./handlers/move";
 import { applyPassTurnEvent } from "./handlers/passTurn";
+import { applySurrenderEvent } from "./handlers/surrender";
 import { applyRepairEvent } from "./handlers/repair";
 import { applyUnloadNoWaitEvent } from "./handlers/unload/unloadNoWait";
 import { applyUnloadWaitEvent } from "./handlers/unload/unloadWait";
@@ -27,6 +28,16 @@ export const applyMainEventToMatch = (
   event: MainEventsWithoutSubEvents,
 ): void => {
   switch (event.type) {
+    case "surrender":
+      applySurrenderEvent(match, event);
+      break;
+    case "matchEnd":
+      match.status = "finished";
+      match.result = {
+        reason: event.reason ?? "completed",
+        winningTeamPlayerIds: event.winningTeamPlayerIds,
+      };
+      break;
     case "research": {
       applyResearchPurchase(match, event);
       break;

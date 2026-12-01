@@ -7,6 +7,7 @@
   },
   "type": "module",
   "scripts": {
+    "matches:alpha": "tsx prisma/alpha-matches.ts",
     "db:up": "docker compose up -d",
     "db:destroy": "docker compose down --volumes --remove-orphans",
     "prisma:push": "prisma db push",

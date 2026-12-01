@@ -34,6 +34,7 @@ export default function YourMatches() {
 
   const spectatorMatches = allMatchesQuery?.filter(
     (match) =>
+      match.state === "playing" &&
       match.ruleset !== starcraftRuleset &&
       match.players.length === match.map.numberOfPlayers &&
       match.players.every((player) => player.id !== currentPlayer?.id),
@@ -59,7 +60,16 @@ export default function YourMatches() {
           </SquareButton>
         </div>
         <CreateMatch currentPlayer={currentPlayer} setCurrentPlayer={setCurrentPlayer} />
-        <MatchSection title="Your Matches" matches={yourMatchesQuery} inMatch />
+        <MatchSection
+          title="Your lobbies"
+          matches={yourMatchesQuery?.filter(({ state }) => state === "setup")}
+          inMatch
+        />
+        <MatchSection
+          title="Ongoing matches"
+          matches={yourMatchesQuery?.filter(({ state }) => state === "playing")}
+          inMatch
+        />
         <MatchSection
           title="Join a match"
           matches={joinableMatchesQuery}
@@ -73,8 +83,8 @@ export default function YourMatches() {
         <MatchSection
           jump="completedGames"
           title="Completed games"
-          matches={undefined}
-          description="Work is progress..."
+          matches={yourMatchesQuery?.filter(({ state }) => state === "finished")}
+          inMatch
         />
       </div>
     </ProtectPage>

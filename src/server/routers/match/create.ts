@@ -101,6 +101,7 @@ export const createMatchProcedure = playerBaseProcedure
             id: ctx.currentPlayer.id,
             name: ctx.currentPlayer.name,
             ready: false,
+            isHost: true,
             coId,
             status: "alive",
             funds: isStarcraft ? (rules.startingFunds ?? 0) : 0,

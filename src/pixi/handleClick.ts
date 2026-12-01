@@ -36,7 +36,7 @@ export const handleClick = (
   resetScreen: () => void,
   restoreMovement: MutableRefObject<(() => void) | null>,
 ) => {
-  if (match.isStarcraft() && match.status !== "playing") {
+  if (match.status !== "playing") {
     return;
   }
 

@@ -37,7 +37,8 @@ export type PlayerInMatch = {
   ready?: boolean;
   coId: MatchCommander;
   research?: ResearchId[];
-  status: "alive" | "routed" | "captured" | "crystals-lost";
+  isHost?: true;
+  status: "surrendered" | "alive" | "routed" | "captured" | "crystals-lost";
   funds: number;
   powerMeter: number;
   timesPowerUsed: number;

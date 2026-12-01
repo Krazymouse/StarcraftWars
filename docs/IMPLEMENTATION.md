@@ -158,3 +158,23 @@ Target branch: vertical-slice. Upstream audited revision: 0c5f481c84adfd0b5ef51a
 ## Playtest after functionality
 
 Marine efficiency, Dragoon upgraded range, Tempest reach, Yamato defense bypass, Archon defense cap, Concussive Shells control, Strafe routes and research affordability. Preserve approved balance until owner reviews actual playtest results.
+
+## Alpha match cleanup and surrender
+
+- Startup rebuilds each match before publishing it to the lobby. Failed histories are logged with the match and event IDs. They stay in the database for an operator to inspect or remove.
+- Surrender is a stored event available to active players on either turn. It preserves the final two-player board and records the winning side. In larger games it removes the surrendering player from play and passes their turn if other teams remain. Both parties get the result over the match subscription.
+- Unstarted lobbies support leaving and host cancellation. If the host leaves, the remaining player in the lowest slot becomes host. Completed matches stay in a separate lobby section and open in the battlefield viewer.
+
+### Alpha maintenance
+
+Run the command against the intended database from a maintenance shell, with the app stopped or during a controlled release before the next app starts. Preview and apply use the same selector.
+
+```sh
+npm run matches:alpha -- purge --match MATCH_ID
+npm run matches:alpha -- purge --match MATCH_ID --apply
+npm run matches:alpha -- purge --before 2026-12-01T00:00:00Z
+npm run matches:alpha -- purge --before 2026-12-01T00:00:00Z --apply
+npm run matches:alpha -- terminate --match MATCH_ID --apply
+```
+
+Choose an explicit UTC cutoff for each reset. Purging removes matching games, their events, match notes and match chat in one transaction. Accounts, player profiles, maps, authentication records and public chat are preserved. A normal startup never performs this cleanup. Termination records an administrative ending without a winner and preserves the history. A corrupt history can remain unavailable to the viewer after termination.

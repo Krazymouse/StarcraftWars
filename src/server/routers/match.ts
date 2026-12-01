@@ -1,3 +1,8 @@
+import { deleteMatches } from "server/match-cleanup";
+import {
+  applySurrenderEvent,
+  createSurrenderEvent,
+} from "shared/match-logic/events/handlers/surrender";
 import { TRPCError } from "@trpc/server";
 import { emit } from "server/emitter/event-emitter";
 import { serializeMatchMutation } from "server/match-mutations";
@@ -49,6 +54,18 @@ function removeFromTeam(player: PlayerInMatchWrapper) {
   }
 }
 
+async function cancelSetupMatch(match: MatchWrapper) {
+  await deleteMatches({ id: match.id, status: "setup" });
+  match.status = "finished";
+  pageMatchIndex.removeMatch(match);
+  matchStore.removeMatchFromIndex(match);
+
+  for (const player of match.getAllPlayers()) {
+    playerMatchIndex.onPlayerLeave(player);
+    emit(player.data.id, { type: "match-canceled", matchId: match.id });
+  }
+}
+
 export const matchRouter = router({
   create: createMatchProcedure,
 
@@ -81,6 +98,7 @@ export const matchRouter = router({
       leagueType: match.leagueType,
       ...view,
       currentWeather: match.getCurrentWeather(),
+      result: match.result,
       map:
         team !== undefined && match.isFogOfWar()
           ? {
@@ -159,26 +177,78 @@ export const matchRouter = router({
       }),
     ),
 
-  leave: playerInMatchBaseProcedure.mutation(({ ctx: { match, currentPlayer } }) =>
+  leave: matchBaseProcedure.mutation(({ ctx: { match, currentPlayer } }) =>
     serializeMatchMutation(match, async () => {
       throwIfMatchNotInSetupState(match);
       const player = getMatchMember(match, currentPlayer.id);
       const remaining = match.getAllPlayers().filter((member) => member !== player);
 
       if (remaining.length === 0) {
-        await prisma.match.delete({ where: { id: match.id } });
-        pageMatchIndex.removeMatch(match);
-        matchStore.removeMatchFromIndex(match);
-      } else {
-        await prisma.match.update({
-          where: { id: match.id },
-          data: { playerState: remaining.map((member) => member.data) },
-        });
+        await cancelSetupMatch(match);
+        return;
       }
+
+      const playerState = remaining.map((member, index) =>
+        player.data.isHost === true && index === 0
+          ? { ...member.data, isHost: true as const }
+          : member.data,
+      );
+      await prisma.match.update({ where: { id: match.id }, data: { playerState } });
+      remaining.forEach((member, index) => {
+        member.data = playerState[index];
+      });
 
       removeFromTeam(player);
       playerMatchIndex.onPlayerLeave(player);
       emitSetupEvent(match, { type: "player-left", matchId: match.id, playerId: player.data.id });
+    }),
+  ),
+
+  cancel: matchBaseProcedure.mutation(({ ctx: { match, currentPlayer } }) =>
+    serializeMatchMutation(match, async () => {
+      throwIfMatchNotInSetupState(match);
+
+      if (getMatchMember(match, currentPlayer.id).data.isHost !== true) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Only the host can cancel this match" });
+      }
+
+      await cancelSetupMatch(match);
+    }),
+  ),
+
+  surrender: matchBaseProcedure.mutation(({ ctx: { match, currentPlayer } }) =>
+    serializeMatchMutation(match, async () => {
+      const player = getMatchMember(match, currentPlayer.id);
+
+      if (match.status !== "playing" || player.data.status !== "alive") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Only an active player can surrender an ongoing match",
+        });
+      }
+
+      const event = createSurrenderEvent(player);
+      const finished =
+        event.winningTeamPlayerIds !== undefined || event.handoff?.starcraftCrystalVictory === true;
+      await prisma.$transaction(async (tx) => {
+        if (finished) {
+          await tx.match.update({
+            where: { id: match.id, status: "playing" },
+            data: { status: "finished" },
+          });
+        }
+
+        await tx.event.create({ data: { matchId: match.id, content: event } });
+      });
+      applySurrenderEvent(match, event);
+
+      for (const member of match.getAllPlayers()) {
+        emit(member.data.id, {
+          type: "match-updated",
+          finished,
+          matchId: match.id,
+        });
+      }
     }),
   ),
 
@@ -317,7 +387,7 @@ export const matchRouter = router({
   adminUnwaitUnit: matchBaseProcedure
     .input(z.object({ position: positionSchema }))
     .mutation(({ input, ctx }) => {
-      if (ctx.match.isStarcraft()) {
+      if (ctx.match.isStarcraft() || ctx.match.status !== "playing") {
         throw new TRPCError({
           code: "FORBIDDEN",
           message: "Unit readiness is controlled by turns",

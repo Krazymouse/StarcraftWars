@@ -146,7 +146,7 @@ export const mainEventToEmittables = (
   const spectatorTeam = new TeamWrapper([], match, -1);
   const teamsWithSpectator = [...match.teams, spectatorTeam];
 
-  if (match.isStarcraft() && event.type === "coPower") {
+  if (event.type === "surrender" || (match.isStarcraft() && event.type === "coPower")) {
     return teamsWithSpectator.map(() => undefined);
   }
 

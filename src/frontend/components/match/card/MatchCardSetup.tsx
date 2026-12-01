@@ -13,6 +13,7 @@ type Props = {
   inMatch: boolean;
   isStarcraft: boolean;
   readyStatus: boolean;
+  canCancel: boolean;
   occupiedColors: Army[];
   occupiedSlots: number[];
   maxNumberOfPlayers: number;
@@ -24,6 +25,7 @@ export default function MatchCardSetup({
   inMatch,
   isStarcraft,
   readyStatus,
+  canCancel,
   occupiedColors,
   occupiedSlots,
   maxNumberOfPlayers,
@@ -41,6 +43,7 @@ export default function MatchCardSetup({
   const refreshMatches = { onSuccess: () => void utils.match.invalidate() };
   const joinMatch = trpc.match.join.useMutation(refreshMatches);
   const readyMatch = trpc.match.setReady.useMutation(refreshMatches);
+  const cancelMatch = trpc.match.cancel.useMutation(refreshMatches);
   const leaveMatch = trpc.match.leave.useMutation(refreshMatches);
 
   if (!inMatch) {
@@ -72,7 +75,7 @@ export default function MatchCardSetup({
   const menuClass = "@absolute @z-10 @grid @gap-1 @rounded @bg-bg-tertiary @p-2";
   const choiceClass =
     "@flex @items-center @gap-1 @p-1 @capitalize hover:@bg-primary disabled:@opacity-50";
-  const error = switchOptions.error ?? readyMatch.error ?? leaveMatch.error;
+  const error = switchOptions.error ?? readyMatch.error ?? leaveMatch.error ?? cancelMatch.error;
 
   return (
     <div className="@flex @flex-wrap @gap-1">
@@ -177,6 +180,20 @@ export default function MatchCardSetup({
       >
         Leave
       </button>
+      {canCancel && (
+        <button
+          type="button"
+          className="btnMenu"
+          disabled={cancelMatch.isLoading}
+          onClick={() => {
+            if (window.confirm("Cancel this unstarted match for all players?")) {
+              cancelMatch.mutate(input);
+            }
+          }}
+        >
+          Cancel Match
+        </button>
+      )}
       {error && <p role="alert">{error.message}</p>}
     </div>
   );

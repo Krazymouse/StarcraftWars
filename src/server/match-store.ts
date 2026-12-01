@@ -1,6 +1,5 @@
 import type { Match, WWMap } from "@prisma/client";
 import { prisma } from "server/prisma/prisma-client";
-import { starcraftRuleset } from "shared/schemas/game-version";
 import { MatchWrapper } from "shared/wrappers/match";
 import { pageMatchIndex } from "./page-match-index";
 import { playerMatchIndex } from "./player-match-index";
@@ -46,25 +45,37 @@ const getChangeableTilesFromMap = (map: WWMap): ChangeableTile[] => {
   return changeableTiles;
 };
 
+function createMatch(rawMatch: Match, rawMap: WWMap) {
+  const players = structuredClone(rawMatch.playerState);
+
+  if (players.length > 0 && !players.some(({ isHost }) => isHost === true)) {
+    players[0].isHost = true;
+  }
+
+  return new MatchWrapper(
+    rawMatch.id,
+    rawMatch.leagueType,
+    getChangeableTilesFromMap(rawMap),
+    rawMatch.rules,
+    rawMatch.status === "finished" ? "playing" : rawMatch.status,
+    rawMap,
+    players,
+    structuredClone(rawMap.predeployedUnits),
+    UnitWrapper,
+    0,
+  );
+}
+
 export class MatchStore {
   private index = new Map<Match["id"], MatchWrapper>();
 
   createMatchAndIndex(rawMatch: Match, rawMap: WWMap) {
-    const match = new MatchWrapper(
-      rawMatch.id,
-      rawMatch.leagueType,
-      getChangeableTilesFromMap(rawMap),
-      rawMatch.rules,
-      rawMatch.status === "finished" && rawMatch.rules.ruleset === starcraftRuleset
-        ? "playing"
-        : rawMatch.status,
-      rawMap,
-      rawMatch.playerState,
-      rawMap.predeployedUnits,
-      UnitWrapper,
-      0,
-    );
+    const match = createMatch(rawMatch, rawMap);
+    this.addToIndexes(match);
+    return match;
+  }
 
+  private addToIndexes(match: MatchWrapper) {
     this.index.set(match.id, match);
 
     for (const player of match.getAllPlayers()) {
@@ -72,36 +83,46 @@ export class MatchStore {
     }
 
     pageMatchIndex.addMatch(match);
-
-    return match;
   }
 
   async rebuild() {
     console.log("Rebuilding server state...");
 
     const rawMatches = await prisma.match.findMany({
-      where: {
-        OR: [
-          { status: { not: "finished" } },
-          { rules: { path: ["ruleset"], equals: starcraftRuleset } },
-        ],
-      },
+      orderBy: { createdAt: "asc" },
       include: {
         map: true,
         Event: { orderBy: { index: "asc" } },
       },
     });
 
-    rawMatches.forEach((rawMatch) => {
-      const match = this.createMatchAndIndex(rawMatch, rawMatch.map);
-      rawMatch.Event.forEach((dbEvent) => {
-        applyMainEventToMatch(match, dbEvent.content);
+    for (const rawMatch of rawMatches) {
+      let eventIndex: number | undefined;
 
-        if (dbEvent.content.type === "move") {
-          applySubEventToMatch(match, dbEvent.content);
+      try {
+        const match = createMatch(rawMatch, rawMatch.map);
+
+        for (const { content, index } of rawMatch.Event) {
+          eventIndex = index;
+          applyMainEventToMatch(match, content);
+
+          if (content.type === "move") {
+            applySubEventToMatch(match, content);
+          }
         }
-      });
-    });
+
+        if (rawMatch.status === "finished") {
+          match.status = "finished";
+        }
+
+        this.addToIndexes(match);
+      } catch (error) {
+        console.error(
+          `Skipping unreplayable match ${rawMatch.id} at event ${eventIndex ?? "setup"}`,
+          error,
+        );
+      }
+    }
 
     console.log("Rebuilding server state done.");
   }

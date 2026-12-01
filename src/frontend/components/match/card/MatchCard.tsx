@@ -24,15 +24,24 @@ export default function MatchCard({ match, inMatch }: Props) {
   const refreshLobby = () => {
     if (localPlayer !== undefined) {
       void utils.match.getPlayerMatches.invalidate({ playerId: localPlayer.id });
+      void utils.match.getAll.invalidate();
     }
   };
 
   trpc.action.onEvent.useSubscription(
     { matchId: match.id, playerId: localPlayer?.id ?? "" },
     {
-      enabled: isStarcraft && match.state === "setup" && localPlayer !== undefined,
+      enabled: match.state !== "finished" && localPlayer !== undefined,
       onStarted: refreshLobby,
-      onData: refreshLobby,
+      onData(event) {
+        if (
+          match.state === "setup" ||
+          event.type === "match-updated" ||
+          (event.type === "starcraft-state-changed" && event.update?.status === "finished")
+        ) {
+          refreshLobby();
+        }
+      },
     },
   );
 
@@ -76,6 +85,7 @@ export default function MatchCard({ match, inMatch }: Props) {
           playerID={currentPlayer.id}
           inMatch={inMatch}
           isStarcraft={isStarcraft}
+          canCancel={localPlayer?.isHost === true}
           readyStatus={localPlayer?.ready ?? false}
           occupiedColors={match.players.map((player) => player.army)}
           occupiedSlots={match.players.map((player) => player.slot)}
@@ -84,7 +94,7 @@ export default function MatchCard({ match, inMatch }: Props) {
       )}
       {match.state !== "setup" && isFull && (inMatch || !isStarcraft) && (
         <Link href={`/match2/${match.id}`} className="btnMenu @inline-block">
-          Enter Match
+          {match.state === "finished" ? "View Match" : "Enter Match"}
         </Link>
       )}
       {!inMatch && isFull && match.state === "setup" && <div>Match hasn’t started yet.</div>}

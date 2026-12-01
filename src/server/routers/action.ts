@@ -27,7 +27,7 @@ import type { MatchWrapper } from "shared/wrappers/match";
 import { mainEventToEmittables } from "../../shared/match-logic/events/event-to-emittable";
 import { updateMoveVision } from "../../shared/match-logic/events/handlers/move";
 import { fillDiscoveredUnitsAndProperties } from "../../shared/match-logic/events/vision-update";
-import { matchBaseProcedure, playerInMatchBaseProcedure, router } from "../trpc/trpc-setup";
+import { matchBaseProcedure, router } from "../trpc/trpc-setup";
 import { visibleDamage, visibleImpact, visibleMovement } from "./match/battlefield-animation";
 import { diffStarcraftView, starcraftViewForTeam } from "./match/starcraft-view";
 
@@ -141,7 +141,7 @@ function validateAction<T>(validate: () => T): T {
 }
 
 export const actionRouter = router({
-  send: playerInMatchBaseProcedure
+  send: matchBaseProcedure
     .input(mainActionSchema)
     .mutation(({ input, ctx: { match, currentPlayer } }) =>
       serializeMatchMutation(match, async () => {

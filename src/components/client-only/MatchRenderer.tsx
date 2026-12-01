@@ -82,15 +82,29 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepa
     ? getStarcraftPower(player, player.data.COPowerState === "super-co-power")
     : undefined;
 
+  const surrender = trpc.match.surrender.useMutation();
+  const winners = match.result?.winningTeamPlayerIds;
   const turnLabel =
-    match.isStarcraft() && match.status === "finished"
-      ? player.team.players.some(({ data }) => data.status === "alive")
-        ? "Victory"
-        : "Defeat"
-      : "End Turn";
+    match.status === "finished"
+      ? match.result?.reason === "administrative"
+        ? "Match terminated"
+        : match.result !== undefined
+          ? winners == null || winners.length === 0
+            ? "Draw"
+            : winners.includes(player.data.id)
+              ? "Victory"
+              : "Defeat"
+          : match.isStarcraft()
+            ? player.team.players.some(({ data }) => data.status === "alive")
+              ? "Victory"
+              : "Defeat"
+            : "Match complete"
+      : player.data.status === "surrendered"
+        ? "Surrendered"
+        : "End Turn";
   const {
     pixiHostRef,
-    actionError,
+    actionError: gameplayError,
     dismissActionError,
     sendAction,
     enqueueFrame,
@@ -138,6 +152,8 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepa
     window.addEventListener("keydown", dismiss);
     return () => window.removeEventListener("keydown", dismiss);
   }, [clearInspection, cancelPowerTarget, resetControls]);
+
+  const actionError = surrender.error?.message ?? gameplayError;
 
   function announceTurn(before: string | undefined, next: MatchWrapper) {
     const after = getTurnKey(next);
@@ -194,7 +210,11 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepa
           return;
         }
 
-        if (event.type === "matchStart") {
+        if (event.type === "matchStart" || event.type === "match-updated") {
+          if (event.type === "match-updated" && event.finished) {
+            resetPlayback();
+          }
+
           enqueueFrame(() => ({ commit: refreshMatch }));
           return;
         }
@@ -340,6 +360,21 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepa
                     />
                     Reduce motion
                   </label>
+                  {match.status === "playing" && player.data.status === "alive" && (
+                    <button
+                      type="button"
+                      className={styles.command}
+                      disabled={surrender.isLoading}
+                      onClick={() => {
+                        if (window.confirm("Surrender this match?")) {
+                          surrender.mutate({ matchId: match.id, playerId: player.data.id });
+                          setSettingsOpen(false);
+                        }
+                      }}
+                    >
+                      Surrender
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -358,7 +393,14 @@ export function MatchRenderer({ match, player, spriteSheets, refreshMatch, prepa
                   {actionError !== undefined && (
                     <>
                       <span role="alert">{actionError}</span>
-                      <button className={styles.command} type="button" onClick={dismissActionError}>
+                      <button
+                        className={styles.command}
+                        type="button"
+                        onClick={() => {
+                          dismissActionError();
+                          surrender.reset();
+                        }}
+                      >
                         Dismiss
                       </button>
                     </>

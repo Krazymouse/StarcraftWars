@@ -49,6 +49,10 @@ export class MatchWrapper<
    * just like Vision currently has.
    */
   public units: UnitWrapperType[];
+  public result?: {
+    reason: "surrender" | "administrative" | "completed";
+    winningTeamPlayerIds: string[] | null;
+  };
   public map: MapWrapper;
 
   constructor(

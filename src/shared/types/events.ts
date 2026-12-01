@@ -35,6 +35,7 @@ export type MatchStartEvent = {
 
 export type MatchEndEvent = {
   type: "matchEnd";
+  reason?: "administrative";
   winningTeamPlayerIds: string[] | null; // null = draw
   // TODO this type can probably be made a lot more fine-grained later on
 };
@@ -150,6 +151,13 @@ export type WaitEvent = WaitAction;
 export type UnloadNoWaitEvent = UnloadNoWaitAction;
 export type UnloadWaitEvent = UnloadWaitAction;
 
+export type SurrenderEvent = {
+  type: "surrender";
+  slot: PlayerSlot;
+  winningTeamPlayerIds?: string[];
+  handoff?: Turn;
+};
+
 type MainEventsWithoutMoveEvent =
   | MatchStartEvent
   | UnloadNoWaitEvent
@@ -160,7 +168,8 @@ type MainEventsWithoutMoveEvent =
   | BuildEvent
   | ResearchEvent
   | DeleteEvent
-  | MatchEndEvent;
+  | MatchEndEvent
+  | SurrenderEvent;
 
 export type MainEventWithSubEvents = MainEventsWithoutMoveEvent | MoveEventWithSubEvent;
 
@@ -258,6 +267,8 @@ export type NonStoredEvent = WithPlayer &
 export type Emittable = (
   | EmittableEvent
   | NonStoredEvent
+  | { type: "match-updated"; finished: boolean }
+  | { type: "match-canceled" }
   | { type: "starcraft-state-changed"; update?: StarcraftBoardUpdate }
 ) & {
   matchId: string;
